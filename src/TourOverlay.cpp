@@ -15,7 +15,12 @@
 #include "ClayPaint.h"
 #include "PanelHost.h"
 #include "ThemeManager.h"
+#include "Design.h"
+#include "Icons.h"
+#include "Theme.h"
 #include "Typography.h"
+
+#include <QCheckBox>
 
 namespace {
 
@@ -49,10 +54,11 @@ protected:
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         const QRectF r = QRectF(rect()).adjusted(2, 2, -2, -2);
-        ClayPaint::drawCard(p, r, 18, palette().color(QPalette::Base));
+        const double radius = ClayPaint::cardRadius();                  // R2: 16, or 4
+        ClayPaint::drawCard(p, r, radius, palette().color(QPalette::Base));
         p.setPen(QPen(ThemeManager::instance()->colors().accent, 3));
         p.setBrush(Qt::NoBrush);
-        p.drawPath(ClayPaint::shape(r, 18));
+        p.drawPath(ClayPaint::shape(r, radius));
     }
 };
 
@@ -80,11 +86,11 @@ TourOverlay::TourOverlay(QWidget *root, PanelHost *host, Hooks hooks)
 
     m_steps = {
         {"Welcome to Weather Tracker",
-         "This program is a diary for the weather. You write down each day's weather, and it "
-         "shows you calendars, averages, charts and records.\n\n"
-         "In this tour you try each main part yourself. Everything that is not part of the "
-         "step is greyed out. You can leave at any time with “Skip the tour”, and see it "
-         "again from Settings.",
+         "Weather Tracker is a diary for the weather. You write down each day's weather, and "
+         "we show you calendars, averages, charts and records.\n\n"
+         "In this tour you try each main part yourself. Everything that isn't part of the "
+         "step is dimmed. You can leave at any time with “Skip the tour”, and see it again "
+         "from Settings or Ctrl+K.",
          {}},
         {"Writing down the weather",
          "Fill in what you know and leave the rest empty. Nothing is saved during the tour.",
@@ -103,8 +109,8 @@ TourOverlay::TourOverlay(QWidget *root, PanelHost *host, Hooks hooks)
           {"Open the Charts tab", "tab2"},
           {"Open the Records tab", "tab3"}}},
         {"Finding things",
-         "Search finds days by what you wrote in their notes. Go to date jumps to any date. "
-         "To close either one, press Esc, press its button, or click the greyed area.",
+         "Search finds days by what you wrote in their notes or by their events. Go to date "
+         "jumps to any date. To close either one, press Esc or click outside it.",
          {{"Press “Search”", "searchOpened"},
           {"Type a word", "searchTyped"},
           {"Close it", "searchClosed"},
@@ -116,8 +122,9 @@ TourOverlay::TourOverlay(QWidget *root, PanelHost *host, Hooks hooks)
          {{"Press “Settings”", "settingsOpened"},
           {"Press “Done”", "settingsDone"}}},
         {"All done",
-         "The program makes a backup of your data every day. Press F1 at any time for the "
-         "user guide, or open it from Settings.\n\nPress Finish to start using Weather Tracker.",
+         "We make a backup of your data every day. Press Help or F1 at any time for the "
+         "user guide, and Ctrl+K to find anything the app can do.\n\n"
+         "Press “Finish” to start using Weather Tracker.",
          {}},
     };
 
@@ -164,7 +171,7 @@ void TourOverlay::buildCard()
     m_text->setAlignment(Qt::AlignTop | Qt::AlignLeft);
 
     m_checks = new QVBoxLayout;
-    m_checks->setSpacing(4);
+    m_checks->setSpacing(0);                              // the boxes are 44 high already
 
     m_hint = new QLabel("Do everything in the list. “Next” turns on when all of it is ticked.");
     m_hint->setFont(small);
@@ -174,12 +181,15 @@ void TourOverlay::buildCard()
     m_skip = new QPushButton("Skip the tour");
     m_back = new QPushButton("Back");
     m_next = new QPushButton("Next");
-    for (auto *b : {m_skip, m_back, m_next}) {
-        b->setMinimumHeight(44);
+    // Buttons as wide as their words (DLG3); Skip is quiet and apart (B1, B4), Next primary.
+    m_skip->setProperty("wtKind", "quiet");
+    m_skip->setIcon(Icons::icon("dismiss"));
+    m_back->setIcon(Icons::icon("chevron_left"));
+    m_next->setIcon(Icons::icon("chevron_right"));
+    m_next->setProperty("wtIconAfter", true);
+    m_next->setProperty("wtKind", "primary");
+    for (auto *b : {m_skip, m_back, m_next})
         b->setAutoDefault(false);
-    }
-    m_back->setMinimumWidth(80);
-    m_next->setMinimumWidth(100);
 
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(m_skip);
@@ -188,14 +198,14 @@ void TourOverlay::buildCard()
     buttons->addWidget(m_next);
 
     auto *layout = new QVBoxLayout(m_card);
-    layout->setContentsMargins(20, 16, 20, 16);
-    layout->setSpacing(8);
+    layout->setContentsMargins(Design::kPadCard, Design::kPadCard, Design::kPadCard, Design::kPadCard);
+    layout->setSpacing(Design::kGapButtons);
     layout->addWidget(m_counter);
     layout->addWidget(m_title);
     layout->addWidget(m_text);
     layout->addLayout(m_checks);
     layout->addWidget(m_hint);
-    layout->addSpacing(4);
+    layout->addSpacing(Design::kGapButtons);
     layout->addLayout(buttons);
 
     connect(m_skip, &QPushButton::clicked, this, &TourOverlay::finish);
@@ -237,14 +247,30 @@ void TourOverlay::showStep(int index)
         delete item;
     }
     m_checkLabels.clear();
+    m_checkTexts.clear();
     QFont f = m_card->font();
     f = textFont(Design::TextStyle::Body, f);
     for (int i = 0; i < s.items.size(); ++i) {
-        auto *label = new QLabel;
-        label->setFont(f);
-        label->setWordWrap(true);
-        m_checks->addWidget(label);
-        m_checkLabels.append(label);
+        // Drawn as the app's check boxes (K3); she ticks them by doing the step, not by
+        // clicking, so they take no clicks and no focus.
+        // The words wrap beside the box, so long steps are never cut off.
+        auto *row = new QWidget;
+        auto *h = new QHBoxLayout(row);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->setSpacing(0);
+        auto *box = new QCheckBox;
+        box->setFocusPolicy(Qt::NoFocus);
+        box->setAccessibleName(s.items[i].text);
+        auto *words = new QLabel(s.items[i].text);
+        words->setFont(f);
+        words->setWordWrap(true);
+        words->setMinimumHeight(Design::kTarget);
+        row->setAttribute(Qt::WA_TransparentForMouseEvents);
+        h->addWidget(box, 0, Qt::AlignTop);
+        h->addWidget(words, 1);
+        m_checks->addWidget(row);
+        m_checkLabels.append(box);
+        m_checkTexts.append(words);
     }
 
     raise();                                              // above the window, below any panel
@@ -263,9 +289,10 @@ void TourOverlay::updateChecklist()
     for (int i = 0; i < s.items.size(); ++i) {
         const bool done = m_events.contains(s.items[i].event);
         all = all && done;
-        m_checkLabels[i]->setText((done ? QString("☑  ") : QString("☐  ")) + s.items[i].text);
-        m_checkLabels[i]->setStyleSheet(done ? QString("color: %1; font-weight: bold;").arg(colors.accent.name())
-                                             : QString());
+        m_checkLabels[i]->setChecked(done);
+        QFont f = m_checkTexts[i]->font();
+        f.setWeight(done ? QFont::DemiBold : QFont::Normal);         // T6: Semibold, never Bold
+        m_checkTexts[i]->setFont(f);
     }
     m_next->setEnabled(all);
     m_hint->setVisible(!s.items.isEmpty() && !all);
@@ -428,7 +455,7 @@ void TourOverlay::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), QColor(0, 0, 0, 150));
+    p.fillRect(rect(), Theme::smoke());                   // DLG7: the 30% smoke
     p.setPen(QPen(ThemeManager::instance()->colors().accent, 4));
     p.setBrush(Qt::NoBrush);
     for (const QRect &h : m_holes)

@@ -31,6 +31,7 @@
 #include "ChoiceRow.h"
 #include "EditorView.h"
 #include "FlowLayout.h"
+#include "Icons.h"
 #include "Backups.h"
 #include "Confirm.h"
 #include "Display.h"
@@ -199,7 +200,7 @@ SettingsView::SettingsView(Repository &repo, QWidget *parent)
         "GitHub for the newest version number. Nothing you have written is ever sent.");
     m_allowUpdates = new QCheckBox("Allow \"Check for updates\" to use the internet");
     m_allowUpdates->setMinimumHeight(Design::kTarget);
-    m_allowUpdates->setToolTip("When this is off, the program never uses the internet.");
+    m_allowUpdates->setToolTip("When this is off, Weather Tracker never uses the internet.");
 
     // --- Having a problem? ---
     auto *reportButton = actionButton("Show my problem report", "See the report first; nothing is sent.");
@@ -388,7 +389,7 @@ SettingsView::SettingsView(Repository &repo, QWidget *parent)
             return;
         }
         replaceData(file, QString("The file you chose has %1 days of weather and %2 notes. "
-                                  "It will replace the data in this program.")
+                                  "It will replace the data in Weather Tracker.")
                               .arg(check.counts.weatherDays).arg(check.counts.noteDays));
     });
     connect(guideButton, &QPushButton::clicked, this, &SettingsView::guideRequested);
@@ -472,7 +473,7 @@ void SettingsView::replaceData(const QString &file, const QString &what)
 {
     if (!Confirm::destructive(this, "Replace your current data?",
                               what + "\n\nYour current data is saved in a safety copy first, "
-                              "so nothing is lost. The program will restart.",
+                              "so nothing is lost. Weather Tracker then restarts.",
                               "Keep my current data", "Replace my data"))
         return;
 
@@ -649,16 +650,22 @@ void SettingsView::showProblemReport()
     intro->setTextFormat(Qt::PlainText);
     auto *view = new QPlainTextEdit(text);
     view->setReadOnly(true);
-    auto *cancel = new QPushButton("Cancel");
+    // DLG3: the action on the left, the safe answer on the right, as wide as their words.
     auto *save = new QPushButton("Save the report");
-    for (auto *b : {cancel, save})
-        b->setMinimumSize(160, 52);
-    save->setDefault(true);
+    save->setIcon(Icons::icon("save"));
+    save->setProperty("wtKind", "primary");
+    auto *cancel = new QPushButton("Cancel");
+    cancel->setIcon(Icons::icon("dismiss"));
+    for (auto *b : {save, cancel})
+        b->setAutoDefault(false);
     auto *buttons = new QHBoxLayout;
-    buttons->addWidget(cancel);
+    buttons->setSpacing(Design::kGapButtons);
     buttons->addStretch(1);
     buttons->addWidget(save);
+    buttons->addWidget(cancel);
     auto *layout = new QVBoxLayout(&preview);
+    layout->setContentsMargins(24, 24, 24, 24);
+    layout->setSpacing(Design::kPadCard);
     layout->addWidget(intro);
     layout->addWidget(view, 1);
     layout->addLayout(buttons);
@@ -718,8 +725,8 @@ void SettingsView::deleteAllBackups()
         return;
     }
     if (!Confirm::destructive(this, "Delete all backups?",
-            QString("This deletes %1 backup %2 from:\n%3\n\nYour weather data in the program "
-                    "is not changed. The program makes a new backup each day.")
+            QString("This deletes %1 backup %2 from:\n%3\n\nYour weather data in Weather Tracker "
+                    "doesn't change, and we make a new backup each day.")
                 .arg(n).arg(n == 1 ? "file" : "files")
                 .arg(QDir::toNativeSeparators(Backups::defaultFolder())),
             "Keep the backups", "Delete the backups"))

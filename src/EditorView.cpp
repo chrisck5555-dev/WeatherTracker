@@ -215,6 +215,24 @@ EditorView::EditorView(Repository &repo, QWidget *parent)
     for (ChoiceGroup *g : {m_windDir, m_gustDir})
         for (ChoiceCell *c : g->cells())
             c->setToolTip(QString("The wind blows toward the %1.").arg(sideName(c->choice().value)));
+    // TP4: every choice says what it means (TP1: more than its name).
+    static const QHash<QString, QString> meanings = {
+        {"None", "Nothing fell from the sky."},
+        {"Rain", "Drops of water."},
+        {"Drizzle", "Very fine, light rain."},
+        {"Snow", "Snowflakes. The amount is the depth of new snow."},
+        {"Sleet", "Ice pellets, or rain and snow falling together."},
+        {"Freezing rain", "Rain that freezes when it lands."},
+        {"Hail", "Balls or lumps of ice."},
+        {"Mixed", "More than one kind on the same day."},
+        {"Clear", "No clouds."},
+        {"Mostly clear", "A few clouds."},
+        {"Partly cloudy", "Clouds over about half the sky."},
+        {"Mostly cloudy", "Clouds over most of the sky."},
+        {"Overcast", "Clouds over the whole sky."}};
+    for (ChoiceGroup *g : {m_precipType, m_cloud})
+        for (ChoiceCell *c : g->cells())
+            c->setToolTip(meanings.value(c->choice().value));
 
     // --- The six blocks, in reading order (plan 2.4, the Editor board) ---
     auto *temperature = new QWidget;
@@ -292,6 +310,14 @@ EditorView::EditorView(Repository &repo, QWidget *parent)
         m_eventsGrid->setVerticalSpacing(Design::kTargetGap);
         for (const EventType &e : eventTypes()) {
             auto *check = new QCheckBox(e.label, m_eventsBox);   // in the block from the start (Tab order)
+            static const QHash<QString, QString> eventTips = {
+                {"first_snow", "The first snow of the winter."},
+                {"snow_cover_starts", "Snow stays on the ground from today."},
+                {"all_melted", "The snow on the ground is all gone."},
+                {"last_snow", "The last snow of the spring."},
+                {"first_frost", "The first frost of the fall."},
+                {"last_frost", "The last frost of the spring."}};
+            check->setToolTip(eventTips.value(e.key));                         // TP4
             check->setMinimumHeight(Design::kTarget);
             check->installEventFilter(this);                     // arrows inside, one Tab stop
             check->setProperty("wtOwnArrows", true);

@@ -1,6 +1,7 @@
 #include <QDir>
 #include <QMessageBox>
 
+#include "DialogSmoke.h"
 #include "EnterKey.h"
 #include <cmath>
 #include <exception>
@@ -52,6 +53,8 @@ static int runApp(int argc, char *argv[])
 
     EnterKey enterKey;                         // KB3: Enter presses the focused button
     app.installEventFilter(&enterKey);
+    DialogSmoke smoke;                         // DLG7: a dialog dims the window behind it
+    app.installEventFilter(&smoke);
 
     Motion::setUserEnabled(repo.setting("motion", "on") != "off");   // M19
 

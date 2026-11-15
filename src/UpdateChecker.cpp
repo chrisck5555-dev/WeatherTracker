@@ -9,7 +9,7 @@
 #include "Version.h"
 
 namespace {
-const QString kUnreadable = QStringLiteral("The update page gave an answer the program could not read.");
+const QString kUnreadable = QStringLiteral("The update page gave an answer we couldn't read.");
 }
 
 UpdateChecker::UpdateChecker(QObject *parent) : QObject(parent) {}
@@ -67,7 +67,7 @@ void UpdateChecker::check()
             const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             r.error = code == 404
                 ? "No version has been published yet."
-                : "The program could not reach the update page. Please check the internet "
+                : "We couldn't reach the update page. Please check the internet "
                   "connection and try again.";
             emit finished(r);
             return;

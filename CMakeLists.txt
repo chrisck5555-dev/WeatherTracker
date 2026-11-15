@@ -73,6 +73,9 @@ add_executable(WeatherTracker WIN32
     src/Card.h
     src/Markers.cpp
     src/Markers.h
+    src/DatePicker.cpp
+    src/DatePicker.h
+    src/DialogSmoke.h
     src/DayView.cpp
     src/DayView.h
     src/EarlierYearsTable.cpp
@@ -115,6 +118,8 @@ add_executable(WeatherTracker WIN32
     src/RecordsView.cpp
     src/RecordsView.h
     src/PanelHost.cpp
+    src/PanelRow.cpp
+    src/PanelRow.h
     src/PanelHost.h
     src/SearchPanel.cpp
     src/SearchPanel.h

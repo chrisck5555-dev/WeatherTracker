@@ -1,44 +1,42 @@
 #include "GoToDatePanel.h"
 
-#include <QCalendarWidget>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStackedLayout>
 #include <QVBoxLayout>
 
+#include "DatePicker.h"
+#include "Design.h"
 #include "FieldError.h"
-#include "ThemeManager.h"
-#include "WeatherInput.h"
+#include "Icons.h"
 #include "Typography.h"
+#include "WeatherInput.h"
 
 namespace {
-QString shown(const QDate &d) { return d.toString("MMMM d, yyyy"); }
+QString shown(const QDate &d) { return QLocale().toString(d, "MMMM d, yyyy"); }
 }
 
 GoToDatePanel::GoToDatePanel(const QDate &start, QWidget *parent)
     : QWidget(parent)
 {
-    QFont f = font();
-    f = textFont(Design::TextStyle::Body, f);
-    setFont(f);
-
+    // The title names the box (FM1); Semibold Body keeps the screen to 3 text sizes (T6).
     auto *title = new QLabel("Go to date");
-    QFont tf = font();
-    tf = textFont(Design::TextStyle::Body, tf);
-    tf = semibold(tf);
-    title->setFont(tf);
-
-    auto *prompt = new QLabel("Type a date, or click one in the calendar:");
+    title->setFont(semibold(font()));
+    auto *prompt = new QLabel("Type a date, or click one in the calendar");
+    prompt->setWordWrap(true);
 
     m_input = new QLineEdit(shown(start));
-    m_input->setMinimumHeight(48);
+    m_input->setMinimumHeight(Design::kTarget);
+    m_input->setAccessibleName("Date");
+    prompt->setBuddy(m_input);
     m_input->selectAll();
 
-    // The example sits under the box (FM11), and an error takes its place, so the calendar
-    // never moves (Chris, 2026-11-14).
+    // The example sits under the box (FM11), and an error takes its place, so nothing below
+    // moves (Chris, 2026-11-14).
     auto *hint = new QLabel("For example: 2026-10-21 or October 21, 2026");
     hint->setFont(textFont(Design::TextStyle::Caption, font()));
     hint->setForegroundRole(QPalette::PlaceholderText);
@@ -49,45 +47,53 @@ GoToDatePanel::GoToDatePanel(const QDate &start, QWidget *parent)
     m_hintOrError->addWidget(hint);
     m_hintOrError->addWidget(m_error);
 
-    m_calendar = new QCalendarWidget;
-    m_calendar->setGridVisible(true);
-    m_calendar->setFirstDayOfWeek(Qt::Sunday);
-    m_calendar->setSelectedDate(start);
-    m_calendar->setMinimumHeight(320);              // day cells about 44 px tall
-
-    auto *cancel = new QPushButton("Cancel");
-    auto *go = new QPushButton("Go to date");
-    for (auto *b : {cancel, go}) {
-        b->setMinimumSize(160, 52);
-        b->setAutoDefault(false);
-    }
-    auto *buttons = new QHBoxLayout;
-    buttons->addWidget(cancel);
-    buttons->addStretch(1);
-    buttons->addWidget(go);
+    m_calendar = new DatePicker(start);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     layout->addWidget(title);
+    layout->addSpacing(Design::kGapButtons);
     layout->addWidget(prompt);
+    layout->addSpacing(Design::kGapButtons);                  // S2: a control and its label
     layout->addWidget(m_input);
+    layout->addSpacing(Design::kGapButtons / 2);
     layout->addWidget(hintBox);
-    layout->addWidget(m_calendar, 1);
-    layout->addLayout(buttons);
+    layout->addSpacing(Design::kPadCard);
+    layout->addWidget(m_calendar);
+
+    // The buttons, pinned under the part that scrolls (Chris, 2026-11-15).
+    auto *go = new QPushButton("Go to date");
+    go->setIcon(Icons::icon("calendar_arrow_right"));
+    go->setProperty("wtKind", "primary");
+    go->setToolTip("Show this date (Enter)");
+    auto *cancel = new QPushButton("Cancel");
+    cancel->setIcon(Icons::icon("dismiss"));
+    cancel->setToolTip("Close without going anywhere (Esc)");
+    m_footer = new QWidget;
+    auto *buttons = new QHBoxLayout(m_footer);
+    buttons->setContentsMargins(0, 0, 0, 0);
+    buttons->setSpacing(Design::kGapButtons);
+    buttons->addStretch(1);
+    buttons->addWidget(go);
+    buttons->addWidget(cancel);
+    for (auto *b : {go, cancel})
+        b->setAutoDefault(false);
 
     // Typing moves the calendar (when the text is a date); clicking fills the box.
     connect(m_input, &QLineEdit::textChanged, this, [this](const QString &text) {
         showHint();
         if (const auto d = WeatherInput::parseDate(text)) {
             const QSignalBlocker block(m_calendar);
-            m_calendar->setSelectedDate(*d);
+            m_calendar->setDate(*d);
         }
     });
-    connect(m_calendar, &QCalendarWidget::selectionChanged, this, [this] {
+    connect(m_calendar, &DatePicker::dateChanged, this, [this](const QDate &d) {
         const QSignalBlocker block(m_input);
-        m_input->setText(shown(m_calendar->selectedDate()));
+        m_input->setText(shown(d));
         showHint();
     });
+    connect(m_calendar, &DatePicker::activated, this, &GoToDatePanel::dateChosen);
     connect(m_input, &QLineEdit::returnPressed, this, &GoToDatePanel::tryAccept);
     connect(go, &QPushButton::clicked, this, &GoToDatePanel::tryAccept);
     connect(cancel, &QPushButton::clicked, this, &GoToDatePanel::cancelled);

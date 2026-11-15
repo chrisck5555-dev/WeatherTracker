@@ -197,10 +197,15 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
     // --- Tab row: the tabs, then this tab's period choice at the right end (L10) ---
     m_tabButtons = new ChoiceButtons;
     m_tabButtons->setAccessibleName("Tabs");
-    m_tabButtons->addChoice(int(Tab::Calendar), "Calendar", "calendar_ltr");
-    m_tabButtons->addChoice(int(Tab::Analytics), "Analytics", "table");
-    m_tabButtons->addChoice(int(Tab::Charts), "Charts", "data_line");
-    m_tabButtons->addChoice(int(Tab::Records), "Records", "trophy");
+    // TP4: each tab says what it holds.
+    m_tabButtons->addChoice(int(Tab::Calendar), "Calendar", "calendar_ltr")
+        ->setToolTip("Your days, one day, week, month or year at a time.");
+    m_tabButtons->addChoice(int(Tab::Analytics), "Analytics", "table")
+        ->setToolTip("Averages and totals, compared with earlier years.");
+    m_tabButtons->addChoice(int(Tab::Charts), "Charts", "data_line")
+        ->setToolTip("Graphs of the temperature, rain and snow, wind, pressure and humidity.");
+    m_tabButtons->addChoice(int(Tab::Records), "Records", "trophy")
+        ->setToolTip("The hottest, coldest, wettest and windiest days, and streaks.");
     m_tabGroup = m_bars->addGroup(FloatingBars::TabRow);
     m_tabGroup->flow()->addWidget(m_tabButtons);
 
@@ -290,8 +295,19 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
         Artwork::paintPage(p, QRectF(root->rect()), w->palette().color(QPalette::Window));
     };
     m_settings->footer()->paintBackground = m_editor->footer()->paintBackground;   // Done's strip
-    m_panelHost = new PanelHost(root);            // Search and Go to date appear on top of the window
+    // Search, Go to date and Ctrl+K float below the tab row, over the page only (G6, G8).
+    m_panelHost = new PanelHost(root, m_backdrop, [this, root] {
+        if (!m_bars->isFloating())
+            return Design::kWindowMargin;             // G14: the bars scroll with the page
+        return m_bars->mapTo(root, QPoint(0, m_bars->height())).y();
+    });
     m_panelHost->setUnderlying(m_pages);
+    connect(m_backdrop, &GlassBackdrop::changed, m_panelHost, [this] {
+        if (m_panelHost->isOpen())
+            m_panelHost->update();
+        for (QWidget *w : m_panelHost->findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
+            w->update();
+    });
     m_transition = new ViewTransition(root);      // short fades and slides between views
     refreshMotion();
     // K1: over both pages (erasing everything happens in Settings), above everything else
@@ -463,9 +479,11 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
     // While a panel is open the keys belong to the panel (typing, calendar arrows).
     connect(m_panelHost, &PanelHost::opened, this, [this] {
         for (QShortcut *sc : m_shortcuts) sc->setEnabled(false);
+        m_backdrop->setPageUnderGlass(true);          // G11: the panel frosts the page under it
     });
     connect(m_panelHost, &PanelHost::closed, this, [this] {
         for (QShortcut *sc : m_shortcuts) sc->setEnabled(true);
+        m_backdrop->setPageUnderGlass(m_undoBar->isVisible());
         const int kind = m_panelKind;
         m_panelKind = 0;
         if (kind == 1) tourReport("searchClosed");
@@ -905,7 +923,7 @@ void MainWindow::openSearch()
     if (auto *input = panel->findChild<QLineEdit *>())
         connect(input, &QLineEdit::textEdited, this, [this] { tourReport("searchTyped"); });
     m_panelKind = 1;
-    m_panelHost->showPanel(panel, QSize(760, 640));
+    m_panelHost->showPanel(panel, QSize(PanelHost::kPanelWidth, 640), m_searchButton, panel->footer());
     tourReport("searchOpened");
 }
 
@@ -947,39 +965,44 @@ void MainWindow::openCommands()
         return [b] { if (b->isVisible() && b->isEnabled()) b->click(); };
     };
     const bool recorded = m_repo.weatherFor(m_state->today()).has_value();
+    // CMD3: the ones marked `true` show before she types; the rest when searched for.
+    auto cmd = [](const QString &label, const QString &keys, const QString &words,
+                  std::function<void()> run, const QString &icon, bool common) {
+        return Command{label, keys, words, std::move(run), icon, common};
+    };
     QList<Command> commands = {
-        {recorded ? "Edit today's weather" : "Add today's weather", "Ctrl+N", "new write enter record",
-         [this] { openTodayEditor(); }},
-        {"Show one day", "", "calendar", show(Period::Day)},
-        {"Show a week", "", "calendar", show(Period::Week)},
-        {"Show a month", "", "calendar", show(Period::Month)},
-        {"Show a year", "", "calendar", show(Period::Year)},
-        {"Go back", "Left arrow", "previous earlier", press(m_header->previousButton())},
-        {"Go forward", "Right arrow", "next later", press(m_header->nextButton())},
-        {"Go to today", "Ctrl+T", "now this", press(m_header->todayButton())},
-        {"Go to a date", "Ctrl+G", "jump find day", [this] { openGoToDate(); }},
-        {"Search notes and events", "Ctrl+F", "find look", [this] { openSearch(); }},
-        {"Open the Calendar tab", "", "", tab(Tab::Calendar)},
-        {"Open the Analytics tab", "", "averages totals numbers", tab(Tab::Analytics)},
-        {"Open the Charts tab", "", "graph lines", tab(Tab::Charts)},
-        {"Open the Records tab", "", "hottest coldest streaks", tab(Tab::Records)},
-        {"Back up now", "", "backup copy save", [this] {
+        cmd(recorded ? "Edit today's weather" : "Add today's weather", "Ctrl+N", "new write enter record",
+            [this] { openTodayEditor(); }, recorded ? "calendar_edit" : "calendar_add", true),
+        cmd("Go to today", "Ctrl+T", "now this", press(m_header->todayButton()), "calendar_today", true),
+        cmd("Go to a date", "Ctrl+G", "jump find day", [this] { openGoToDate(); }, "calendar_arrow_right", true),
+        cmd("Search notes and events", "Ctrl+F", "find look", [this] { openSearch(); }, "search", true),
+        cmd("Show one day", "", "calendar", show(Period::Day), "calendar_ltr", false),
+        cmd("Show a week", "", "calendar", show(Period::Week), "calendar_ltr", false),
+        cmd("Show a month", "", "calendar", show(Period::Month), "calendar_ltr", false),
+        cmd("Show a year", "", "calendar", show(Period::Year), "calendar_ltr", false),
+        cmd("Go back", "Left arrow", "previous earlier", press(m_header->previousButton()), "chevron_left", false),
+        cmd("Go forward", "Right arrow", "next later", press(m_header->nextButton()), "chevron_right", false),
+        cmd("Open the Calendar tab", "", "", tab(Tab::Calendar), "calendar_ltr", false),
+        cmd("Open the Analytics tab", "", "averages totals numbers", tab(Tab::Analytics), "table", false),
+        cmd("Open the Charts tab", "", "graph lines", tab(Tab::Charts), "data_line", false),
+        cmd("Open the Records tab", "", "hottest coldest streaks", tab(Tab::Records), "trophy", false),
+        cmd("Back up now", "", "backup copy save", [this] {
              QString error;
              if (Backups::backupNow(m_repo, &error))
                  m_undoBar->showMessage("A backup was saved.", nullptr);
              else
                  QMessageBox::warning(this, "Weather Tracker",
                                       "Sorry, the backup could not be made.\n\n" + error);
-         }},
-        {"Open Settings", "", "options units text size look backup privacy",
-         press(m_settingsButton)},
-        {"Open the user guide", "F1", "help manual", [this] { openGuide(); }},
-        {"Show the tour again", "", "help welcome", [this] { openTour(); }},
+         }, "save", false),
+        cmd("Open Settings", "", "options units text size look backup privacy",
+            press(m_settingsButton), "settings", true),
+        cmd("Open the user guide", "F1", "help manual", [this] { openGuide(); }, "book_open", true),
+        cmd("Show the tour again", "", "help welcome", [this] { openTour(); }, "lightbulb", false),
     };
 
     if (m_undoBar->canUndo())                 // K1: the last action stays undoable
-        commands.insert(1, {"Undo: " + m_undoBar->undoLabel(), "Ctrl+Z", "back restore put back",
-                            [this] { m_undoBar->undo(); }});
+        commands.insert(1, cmd("Undo: " + m_undoBar->undoLabel(), "Ctrl+Z", "back restore put back",
+                               [this] { m_undoBar->undo(); }, "arrow_undo", true));
     auto *panel = new CommandPanel(commands);
     connect(panel, &CommandPanel::closeRequested, m_panelHost, &PanelHost::closePanel);
     connect(panel, &CommandPanel::chosen, this, [this](const Command &command) {
@@ -988,7 +1011,7 @@ void MainWindow::openCommands()
         QTimer::singleShot(0, this, run);         // after the menu has closed
     });
     m_panelKind = 3;
-    m_panelHost->showPanel(panel, QSize(680, 620));
+    m_panelHost->showPanel(panel, QSize(PanelHost::kPanelWidth, 620), nullptr, panel->footer());
 }
 
 void MainWindow::openGoToDate()
@@ -1005,7 +1028,7 @@ void MainWindow::openGoToDate()
         });
     });
     m_panelKind = 2;
-    m_panelHost->showPanel(panel, QSize(600, 600));
+    m_panelHost->showPanel(panel, QSize(PanelHost::kPanelWidth, 600), m_goToDateButton, panel->footer());
     tourReport("gotoOpened");
 }
 

@@ -1,71 +1,132 @@
 #include "CommandPanel.h"
-#include "Typography.h"
 
 #include <QHBoxLayout>
-#include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QTreeWidget>
+#include <QRegularExpression>
+#include <QScrollArea>
+#include <QShortcut>
 #include <QVBoxLayout>
+
+#include "Design.h"
+#include "Icons.h"
+#include "PanelRow.h"
+#include "Typography.h"
+
+namespace {
+
+// Typos between two words: letters added, left out, changed or swapped with the next
+// (Damerau–Levenshtein, the optimal-string-alignment form).
+int distance(const QString &a, const QString &b)
+{
+    const int n = a.size(), m = b.size();
+    QList<QList<int>> d(n + 1, QList<int>(m + 1));
+    for (int i = 0; i <= n; ++i) d[i][0] = i;
+    for (int j = 0; j <= m; ++j) d[0][j] = j;
+    for (int i = 1; i <= n; ++i)
+        for (int j = 1; j <= m; ++j) {
+            const int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+            d[i][j] = std::min({d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost});
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                d[i][j] = std::min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+    return d[n][m];
+}
+
+} // namespace
+
+bool CommandPanel::matches(const Command &c, const QString &typed)
+{
+    const QString hay = (c.label + ' ' + c.keys + ' ' + c.words).toLower();
+    const QStringList words = hay.split(QRegularExpression("[^\\w+]+"), Qt::SkipEmptyParts);
+    for (const QString &raw : typed.toLower().split(' ', Qt::SkipEmptyParts)) {
+        if (hay.contains(raw))
+            continue;
+        bool near = false;
+        if (raw.size() >= 4)                      // short words: no guessing
+            for (const QString &w : words)
+                if (distance(raw, w.left(raw.size())) <= 1          // the start of a word
+                    || distance(raw, w.left(raw.size() + 1)) <= 1 || distance(raw, w) <= 1) {
+                    near = true;
+                    break;
+                }
+        if (!near)
+            return false;
+    }
+    return true;
+}
 
 CommandPanel::CommandPanel(QList<Command> commands, QWidget *parent)
     : QWidget(parent)
     , m_commands(std::move(commands))
 {
-    QFont f = font();
-    f = textFont(Design::TextStyle::Body, f);
-    setFont(f);
-
     auto *title = new QLabel("What would you like to do?");
-    QFont tf = font();
-    tf = textFont(Design::TextStyle::Body, tf);
-    tf = semibold(tf);
-    title->setFont(tf);
+    title->setFont(semibold(font()));                   // T6: Semibold Body
 
     m_input = new QLineEdit;
-    m_input->setMinimumHeight(48);
+    m_input->setMinimumHeight(Design::kTarget);
     m_input->setClearButtonEnabled(true);
-    m_input->setPlaceholderText("Type a few letters, for example: chart, backup, week");
     m_input->setAccessibleName("Find a command");
     m_input->installEventFilter(this);              // Up, Down and Enter move in the list
-
-    m_list = new QTreeWidget;
-    m_list->setColumnCount(2);
-    m_list->setHeaderHidden(true);
-    m_list->setRootIsDecorated(false);
-    m_list->setUniformRowHeights(true);
-    m_list->setAllColumnsShowFocus(true);
-    m_list->header()->setStretchLastSection(false);
-    m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    m_list->setAccessibleName("Commands");
-    for (int i = 0; i < m_commands.size(); ++i) {
-        auto *item = new QTreeWidgetItem(m_list, {m_commands[i].label, m_commands[i].keys});
-        item->setData(0, Qt::UserRole, i);
-        item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
-        item->setSizeHint(0, QSize(0, 44));
-    }
-
-    auto *hint = new QLabel("The keys on the right also work without this menu.");
+    title->setBuddy(m_input);
+    auto *hint = new QLabel("Type a few letters, for example: chart, backup, week");   // FM11
+    hint->setFont(textFont(Design::TextStyle::Caption, font()));
+    hint->setForegroundRole(QPalette::PlaceholderText);
     hint->setWordWrap(true);
-    auto *close = new QPushButton("Close");
-    close->setMinimumSize(140, 52);
-    auto *buttons = new QHBoxLayout;
-    buttons->addWidget(hint, 1);
-    buttons->addWidget(close);
+
+    auto *list = new QWidget;
+    auto *rows = new QVBoxLayout(list);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setSpacing(Design::kGapButtons);            // Z2
+    for (int i = 0; i < m_commands.size(); ++i) {
+        const Command &c = m_commands[i];
+        auto *row = new PanelRow({c.label}, c.icon, c.keys);
+        row->setFocusPolicy(Qt::NoFocus);              // the keys stay in the box
+        connect(row, &QPushButton::clicked, this, [this, i] {
+            setCurrent(i);
+            runCurrent();
+        });
+        rows->addWidget(row);
+        m_rows << row;
+    }
+    m_none = new QLabel("No command matches that. Try another word.");
+    m_none->setWordWrap(true);
+    rows->addWidget(m_none);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     layout->addWidget(title);
+    layout->addSpacing(Design::kGapButtons);
     layout->addWidget(m_input);
-    layout->addWidget(m_list, 1);
-    layout->addLayout(buttons);
+    layout->addSpacing(Design::kGapButtons / 2);
+    layout->addWidget(hint);
+    layout->addSpacing(Design::kPadCard);
+    layout->addWidget(list);
+
+    // The note and [Close], pinned at the card's bottom.
+    auto *keysNote = new QLabel("The keys on the right also work without this menu.");
+    keysNote->setFont(textFont(Design::TextStyle::Caption, font()));
+    keysNote->setWordWrap(true);
+    auto *close = new QPushButton("Close");
+    close->setIcon(Icons::icon("dismiss"));
+    close->setToolTip("Close this menu (Ctrl+K or Esc)");
+    close->setAutoDefault(false);
+    m_footer = new QWidget;
+    auto *buttons = new QHBoxLayout(m_footer);
+    buttons->setContentsMargins(0, 0, 0, 0);
+    buttons->setSpacing(Design::kGapLabel);
+    buttons->addWidget(keysNote, 1);
+    buttons->addWidget(close);
+
+    // CMD1: the key that opened it closes it.
+    auto *again = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), this);
+    again->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(again, &QShortcut::activated, this, &CommandPanel::closeRequested);
 
     connect(m_input, &QLineEdit::textChanged, this, &CommandPanel::filter);
-    connect(m_list, &QTreeWidget::itemActivated, this, &CommandPanel::runCurrent);   // Enter, double-click
-    connect(m_list, &QTreeWidget::itemClicked, this, &CommandPanel::runCurrent);     // one click
     connect(close, &QPushButton::clicked, this, &CommandPanel::closeRequested);
     filter(QString());
     setFocusProxy(m_input);
@@ -73,29 +134,38 @@ CommandPanel::CommandPanel(QList<Command> commands, QWidget *parent)
 
 void CommandPanel::filter(const QString &text)
 {
-    // Every typed word must appear somewhere in the label, the key or the extra words.
-    const QStringList typed = text.simplified().split(' ', Qt::SkipEmptyParts);
-    QTreeWidgetItem *first = nullptr;
-    for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
-        QTreeWidgetItem *item = m_list->topLevelItem(i);
-        const Command &c = m_commands[item->data(0, Qt::UserRole).toInt()];
-        const QString haystack = c.label + ' ' + c.keys + ' ' + c.words;
-        bool match = true;
-        for (const QString &word : typed)
-            match = match && haystack.contains(word, Qt::CaseInsensitive);
-        item->setHidden(!match);
-        if (match && !first)
-            first = item;
+    const bool typed = !text.trimmed().isEmpty();
+    int first = -1;
+    for (int i = 0; i < m_rows.size(); ++i) {
+        const bool show = typed ? matches(m_commands[i], text) : m_commands[i].common;   // CMD3
+        m_rows[i]->setVisible(show);
+        if (show && first < 0)
+            first = i;
     }
-    m_list->setCurrentItem(first);                  // Enter runs the best match
+    m_none->setVisible(first < 0);
+    setCurrent(first);                              // Enter runs the best match
+}
+
+void CommandPanel::setCurrent(int row)
+{
+    if (m_current >= 0 && m_current < m_rows.size())
+        m_rows[m_current]->setCurrent(false);
+    m_current = row;
+    if (row < 0)
+        return;
+    m_rows[row]->setCurrent(true);
+    for (QWidget *w = parentWidget(); w; w = w->parentWidget())
+        if (auto *area = qobject_cast<QScrollArea *>(w)) {
+            area->ensureWidgetVisible(m_rows[row], 0, Design::kGapButtons);
+            break;
+        }
 }
 
 void CommandPanel::runCurrent()
 {
-    QTreeWidgetItem *item = m_list->currentItem();
-    if (!item || item->isHidden())
+    if (m_current < 0 || !m_rows[m_current]->isVisible())
         return;
-    emit chosen(m_commands[item->data(0, Qt::UserRole).toInt()]);
+    emit chosen(m_commands[m_current]);
 }
 
 bool CommandPanel::eventFilter(QObject *watched, QEvent *event)
@@ -108,13 +178,12 @@ bool CommandPanel::eventFilter(QObject *watched, QEvent *event)
         }
         if (key == Qt::Key_Down || key == Qt::Key_Up) {
             // Move the highlight while the typing stays in the box.
-            QTreeWidgetItem *item = m_list->currentItem();
-            do {
-                item = item ? (key == Qt::Key_Down ? m_list->itemBelow(item) : m_list->itemAbove(item))
-                            : m_list->topLevelItem(0);
-            } while (item && item->isHidden());
-            if (item)
-                m_list->setCurrentItem(item);
+            const int step = key == Qt::Key_Down ? 1 : -1;
+            for (int i = m_current + step; i >= 0 && i < m_rows.size(); i += step)
+                if (m_rows[i]->isVisibleTo(this)) {
+                    setCurrent(i);
+                    break;
+                }
             return true;
         }
     }

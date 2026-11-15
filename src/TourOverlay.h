@@ -8,6 +8,7 @@
 #include <functional>
 
 class PanelHost;
+class QCheckBox;
 class QLabel;
 class QPushButton;
 class QTimer;
@@ -86,7 +87,8 @@ private:
     QLabel *m_text = nullptr;
     QLabel *m_hint = nullptr;
     QVBoxLayout *m_checks = nullptr;
-    QList<QLabel *> m_checkLabels;
+    QList<QCheckBox *> m_checkLabels;
+    QList<QLabel *> m_checkTexts;
     QPushButton *m_skip = nullptr;
     QPushButton *m_back = nullptr;
     QPushButton *m_next = nullptr;
