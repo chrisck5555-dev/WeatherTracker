@@ -14,7 +14,9 @@ class TempChart : public QWidget
 public:
     explicit TempChart(QWidget *parent = nullptr);
 
-    void setData(const ChartMath::TempSeries &series, Period period, Units::System units);
+    // `when` names the period for the title (CH5), for example "November 2026".
+    void setData(const ChartMath::TempSeries &series, Period period, Units::System units,
+                 const QString &when);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -23,5 +25,6 @@ protected:
 private:
     ChartMath::TempSeries m_data;
     Period m_period = Period::Month;
+    QString m_when;
     Units::System m_units = Units::System::Metric;
 };

@@ -5,6 +5,8 @@
 
 class QCalendarWidget;
 class QLabel;
+class QStackedLayout;
+class FieldError;
 class QLineEdit;
 
 // Asks for a date: typed in a box, or clicked in a calendar. The two stay in step.
@@ -22,8 +24,10 @@ signals:
 
 private:
     void tryAccept();
+    void showHint();
 
     QLineEdit *m_input = nullptr;
-    QLabel *m_error = nullptr;
+    FieldError *m_error = nullptr;
+    QStackedLayout *m_hintOrError = nullptr;
     QCalendarWidget *m_calendar = nullptr;
 };

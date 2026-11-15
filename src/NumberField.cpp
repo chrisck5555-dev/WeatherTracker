@@ -24,18 +24,22 @@ NumberField::NumberField(const QString &label, const QString &spokenLabel, QWidg
     m_error = new FieldError;
 
     auto *row = new QHBoxLayout;
+    m_row = row;
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(Design::kGapButtons);       // FM8: the unit just after the box
     row->addWidget(m_edit);
     row->addWidget(m_unitLabel);
-    row->addStretch(1);
+    // The error sits in the room after the unit, so it never pushes anything (Chris,
+    // 2026-11-14); it never widens the field either.
+    row->addSpacing(0);                         // 8 + 8: 16 from the unit to the error
+    m_error->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    row->addWidget(m_error, 1);
 
     auto *column = new QVBoxLayout(this);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(Design::kGapHeader);     // S2: 8 between a control and its header
     column->addWidget(m_label);
     column->addLayout(row);
-    column->addWidget(m_error);
 
     // FM4: an error goes as soon as she changes the text, and the box is checked again when
     // she leaves it.
@@ -163,12 +167,26 @@ void NumberField::setError(const QString &message)
     restyle();
 }
 
+void NumberField::placeErrorBelow(QWidget *host, QWidget *spanTo)
+{
+    m_row->removeWidget(m_error);
+    m_row->addStretch(1);
+    m_error->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    m_error->anchorBelow(this, spanTo ? spanTo : this, host);
+}
+
+void NumberField::setMarked(bool marked)
+{
+    m_marked = marked;
+    restyle();
+}
+
 QString NumberField::error() const { return m_error->message(); }
 
 void NumberField::restyle()
 {
     // FM3: the box's outline turns the error colour too, so it's never colour alone.
-    if (m_error->message().isEmpty() || !ThemeManager::instance()) {
+    if ((m_error->message().isEmpty() && !m_marked) || !ThemeManager::instance()) {
         m_edit->setStyleSheet(QString());
         return;
     }

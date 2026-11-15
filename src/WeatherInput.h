@@ -12,6 +12,10 @@ namespace WeatherInput {
 
 enum class Parse { Blank, Ok, Invalid };
 
+// FM12: the editor's temperature limits, just past the coldest and hottest ever recorded.
+constexpr double kColdestC = -90;
+constexpr double kHottestC = 60;
+
 // Reads a typed number. Accepts "12.5", "12,5", spaces, a "°" and a typographic minus
 // ("−12 °" is -12), K5. Rejects "abc", "inf", "nan".
 Parse parseNumber(const QString &text, double &out);
@@ -27,6 +31,9 @@ struct PrecipCheck {
     QString amountError;   // shown under the amount box
 };
 PrecipCheck checkPrecipPair(const QString &type, bool amountBlank);
+
+// FM12: "" when the high and low agree (or either is missing), otherwise the low's message.
+QString checkHighLow(const std::optional<double> &highC, const std::optional<double> &lowC);
 
 // Reads a typed date: "2026-10-21", "October 21, 2026", "Oct 21 2026", "21 October 2026".
 // Slash dates like 10/11/2026 are refused, because day-first or month-first is a guess.

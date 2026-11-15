@@ -1,6 +1,7 @@
 #include "WeekView.h"
 
 #include <QKeyEvent>
+#include <QHash>
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
@@ -15,6 +16,7 @@
 #include "Format.h"
 #include "HoverFade.h"
 #include "KeyboardNav.h"
+#include "PageHints.h"
 #include "PeriodMath.h"
 #include "Repository.h"
 #include "ThemeManager.h"
@@ -37,12 +39,19 @@ QFont bodyFont(const QFont &base) { return tabularDigits(textFont(Design::TextSt
 QString dayText(const QDate &d) { return QLocale().toString(d, "dddd, MMMM d"); }
 
 // The widest each column can be in any week, so the columns never move (T5).
-double widestDay(const QFontMetricsF &fm)
+// Measured once per font: layouts ask for it many times (hidden pages included), and 84
+// formatted dates each time made switching tabs slow (Chris, 2026-11-14).
+double widestDay(const QFontMetricsF &fm, const QFont &font)
 {
+    static QHash<QString, double> cache;
+    const QString key = font.key() + QLocale().name();
+    if (const auto it = cache.constFind(key); it != cache.constEnd())
+        return *it;
     double w = 0;
     for (int month = 1; month <= 12; ++month)
         for (int day = 22; day <= 28; ++day)            // every weekday, in every month
             w = std::max(w, fm.horizontalAdvance(dayText(QDate(2026, month, day))));
+    cache.insert(key, w);
     return w;
 }
 
@@ -155,6 +164,19 @@ void WeekView::reload()
 
 WeekView::Columns WeekView::columns(bool two) const
 {
+    // The same for every week with this font and units: measured once (see widestDay).
+    static QHash<QString, Columns> cache;
+    const QString key = bodyFont(font()).key() + QLocale().name()
+                        + QString::number(int(m_units)) + (two ? "2" : "1");
+    if (const auto it = cache.constFind(key); it != cache.constEnd())
+        return *it;
+    const Columns c = measureColumns(two);
+    cache.insert(key, c);
+    return c;
+}
+
+WeekView::Columns WeekView::measureColumns(bool two) const
+{
     const QFontMetricsF fm(bodyFont(font()));
     const bool imperial = m_units == Units::System::Imperial;
     const double temp = fm.horizontalAdvance((imperial ? "-000.0 " : "-00.0 ") + Units::tempUnit(m_units));
@@ -166,7 +188,7 @@ WeekView::Columns WeekView::columns(bool two) const
     c.cellHigh = fm.horizontalAdvance("High") + kLabelGap + temp;
     c.cellLow = fm.horizontalAdvance("Low") + kLabelGap + temp;
     c.cellPrecip = type + kLabelGap + amount;
-    const double day = widestDay(fm);
+    const double day = widestDay(fm, bodyFont(font()));
     const double markers = CalendarTile::markersWidth(3);
     c.picture = day + kColumnGap;
     const double numbersStart = two ? 0 : c.picture + kPicture + kColumnGap;
@@ -199,17 +221,23 @@ int WeekView::keyHeight(int width) const
 
 int WeekView::heightForWidth(int width) const
 {
+    if (PageHints::skip(this))
+        return 0;
     return kRingRoom + 7 * rowHeight(twoLines(width)) + 6 * kRowGap + kKeyGap + keyHeight(width);
 }
 
 QSize WeekView::sizeHint() const
 {
+    if (PageHints::skip(this))
+        return QSize(0, 0);
     const int w = int(std::ceil(columns(false).line1)) + 2 * kPad + 2 * kRingRoom;
     return QSize(w, heightForWidth(w));
 }
 
 QSize WeekView::minimumSizeHint() const
 {
+    if (PageHints::skip(this))
+        return QSize(0, 0);
     const Columns c = columns(true);
     const int w = int(std::ceil(std::max(c.line1, c.line2))) + 2 * kPad + 2 * kRingRoom;
     // The height follows the width (heightForWidth); this is only the least it can be.

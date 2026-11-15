@@ -17,6 +17,7 @@
 #include "Format.h"
 #include "HoverFade.h"
 #include "KeyboardNav.h"
+#include "PageHints.h"
 #include "PeriodMath.h"
 #include "Repository.h"
 #include "Responsive.h"
@@ -179,17 +180,23 @@ int YearView::keyHeight(int width) const
 
 int YearView::heightForWidth(int width) const
 {
+    if (PageHints::skip(this))
+        return 0;
     const int rows = 12 / columns();
     return kRingRoom + rows * minTileHeight() + (rows - 1) * kTileGap + kKeyGap + keyHeight(width);
 }
 
 QSize YearView::sizeHint() const
 {
+    if (PageHints::skip(this))
+        return QSize(0, 0);
     return QSize(1000, heightForWidth(1000));
 }
 
 QSize YearView::minimumSizeHint() const
 {
+    if (PageHints::skip(this))
+        return QSize(0, 0);
     // Two tiles a row, each wide enough for its words ("September", "Average high -00.0 °F").
     const QFontMetricsF fm(captionFont(font()));
     const double line = fm.horizontalAdvance(QString::fromUtf8("Average high -000.0 °F"));

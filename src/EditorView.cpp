@@ -30,6 +30,7 @@
 #include "Icons.h"
 #include "KeyboardNav.h"
 #include "NumberField.h"
+#include "PageHints.h"
 #include "Repository.h"
 #include "Responsive.h"
 #include "ThemeManager.h"
@@ -76,8 +77,7 @@ QVBoxLayout *group(QWidget *block, const QString &title)
     return v;
 }
 
-// Two number fields side by side, each half of the column so an error under one wraps in
-// its own half and never pushes the other sideways.
+// Two number fields side by side, each half of the column; their errors float under them.
 QHBoxLayout *pair(NumberField *a, NumberField *b)
 {
     auto *row = new QHBoxLayout;
@@ -85,9 +85,7 @@ QHBoxLayout *pair(NumberField *a, NumberField *b)
     row->setSpacing(kBetweenGroups);
     row->addWidget(a, 1, Qt::AlignTop);
     if (b)
-        row->addWidget(b, 1, Qt::AlignTop);
-    else
-        row->addStretch(1);
+        row->addWidget(b, 1, Qt::AlignTop);    // alone, it takes the column: room for its error
     return row;
 }
 
@@ -198,6 +196,8 @@ EditorView::EditorView(Repository &repo, QWidget *parent)
     // --- The fields. Units and limits are set by applyUnits() each time it opens ---
     m_high = new NumberField("High temperature", "High temperature");
     m_low = new NumberField("Low temperature", "Low temperature");
+    for (NumberField *f : {m_high, m_low})            // FM12, after the field's own check
+        connect(f->edit(), &QLineEdit::editingFinished, this, [this] { checkHighLow(); });
     m_wind = new NumberField("Speed", "Wind speed");
     m_gust = new NumberField("Speed", "Gust speed");
     m_humidity = new NumberField("Humidity", "Humidity");
@@ -240,6 +240,22 @@ EditorView::EditorView(Repository &repo, QWidget *parent)
     group(sky, "Sky")->addWidget(m_cloud);
     auto *air = new QWidget;
     group(air, "Air")->addLayout(pair(m_humidity, m_pressure));
+
+    // Errors never push anything (Chris, 2026-11-14). A pair has no room beside its units, so
+    // its errors float in the 32 px gap under it; the single fields keep theirs beside the
+    // unit. "The low is higher than the high" is about both, so it spans the pair.
+    for (NumberField *f : {m_high, m_low, m_humidity, m_pressure})
+        f->placeErrorBelow(this);
+    m_pairError = new FieldError;
+    m_pairError->anchorBelow(m_high, m_low, this);
+    for (NumberField *f : {m_high, m_low})
+        connect(f, &NumberField::edited, this, [this] {
+            if (!m_pairError->message().isEmpty()) {
+                m_pairError->setMessage(QString());
+                m_low->setMarked(false);
+                m_low->edit()->setAccessibleDescription(m_low->error());
+            }
+        });
 
     auto *gusts = new QWidget;
     {
@@ -330,6 +346,20 @@ EditorView::EditorView(Repository &repo, QWidget *parent)
     connect(m_precipAmount, &NumberField::edited, this, [this] { m_typeError->setMessage(QString()); });
 
     arrange();
+}
+
+// FM12: the low is never higher than the high. Shown beside the low when she leaves either
+// field or saves; it goes once the two agree again (or she changes the low).
+bool EditorView::checkHighLow()
+{
+    // A field's own error comes first; the pair's message only when both read as numbers.
+    const QString error = m_high->error().isEmpty() && m_low->error().isEmpty()
+        ? WeatherInput::checkHighLow(m_high->value(), m_low->value()) : QString();
+    m_pairError->setMessage(error);
+    m_low->setMarked(!error.isEmpty());          // FM3: the low's outline too, never words alone
+    if (m_low->error().isEmpty())
+        m_low->edit()->setAccessibleDescription(error);   // Narrator reads it with the low
+    return error.isEmpty();
 }
 
 QWidget *EditorView::firstField() const { return m_high->edit(); }
@@ -586,8 +616,10 @@ void EditorView::applyUnits()
 
     auto temp = [u](double v) { return Units::cToDisplay(v, u); };
     auto tempBack = [u](double v) { return Units::displayToC(v, u); };
-    m_high->setSpec(make(Units::tempUnit(u), std::nullopt, std::nullopt, temp, tempBack));
-    m_low->setSpec(make(Units::tempUnit(u), std::nullopt, std::nullopt, temp, tempBack));
+    // FM12: just past the coldest and hottest temperatures ever recorded, in her units.
+    const double coldest = std::round(temp(WeatherInput::kColdestC)), hottest = std::round(temp(WeatherInput::kHottestC));
+    m_high->setSpec(make(Units::tempUnit(u), coldest, hottest, temp, tempBack));
+    m_low->setSpec(make(Units::tempUnit(u), coldest, hottest, temp, tempBack));
 
     auto speed = [u](double v) { return Units::kmhToDisplay(v, u); };
     auto speedBack = [u](double v) { return Units::displayToKmh(v, u); };
@@ -642,6 +674,8 @@ void EditorView::open(const QDate &date)
     m_hadEvents = !events.isEmpty();
 
     m_typeError->setMessage(QString());
+    m_pairError->setMessage(QString());
+    m_low->setMarked(false);
     updatePrecipState();
 
     m_loaded = snapshot();
@@ -709,6 +743,7 @@ void EditorView::save()
     bool ok = true;
     ok = m_high->validate() && ok;
     ok = m_low->validate() && ok;
+    ok = checkHighLow() && ok;
     ok = m_wind->validate() && ok;
     ok = m_gust->validate() && ok;
     ok = m_humidity->validate() && ok;
@@ -790,4 +825,19 @@ void EditorView::save()
     if (!erased.isEmpty())
         emit erasedOnSave(m_date, what, before);
     emit finished(true);
+}
+
+QSize EditorView::sizeHint() const
+{
+    return PageHints::skip(this) ? QSize(0, 0) : QWidget::sizeHint();
+}
+
+QSize EditorView::minimumSizeHint() const
+{
+    return PageHints::skip(this) ? QSize(0, 0) : QWidget::minimumSizeHint();
+}
+
+int EditorView::heightForWidth(int width) const
+{
+    return PageHints::skip(this) ? 0 : QWidget::heightForWidth(width);
 }

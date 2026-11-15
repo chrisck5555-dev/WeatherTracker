@@ -52,6 +52,7 @@ private:
         double line1, line2;            // what one line or the second line needs
     };
     Columns columns(bool twoLines) const;
+    Columns measureColumns(bool twoLines) const;   // columns() measures with this, once
     bool twoLines(int width) const;
     int rowHeight(bool twoLines) const;
     int keyHeight(int width) const;

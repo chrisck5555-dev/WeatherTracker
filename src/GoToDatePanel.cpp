@@ -6,8 +6,10 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QStackedLayout>
 #include <QVBoxLayout>
 
+#include "FieldError.h"
 #include "ThemeManager.h"
 #include "WeatherInput.h"
 #include "Typography.h"
@@ -33,14 +35,19 @@ GoToDatePanel::GoToDatePanel(const QDate &start, QWidget *parent)
 
     m_input = new QLineEdit(shown(start));
     m_input->setMinimumHeight(48);
-    m_input->setPlaceholderText("For example: 2026-10-21 or October 21, 2026");
     m_input->selectAll();
 
-    m_error = new QLabel;
-    m_error->setWordWrap(true);
-    m_error->setStyleSheet(QString("color: %1; font-weight: bold;")
-                               .arg(ThemeManager::instance()->colors().error.name()));
-    m_error->hide();
+    // The example sits under the box (FM11), and an error takes its place, so the calendar
+    // never moves (Chris, 2026-11-14).
+    auto *hint = new QLabel("For example: 2026-10-21 or October 21, 2026");
+    hint->setFont(textFont(Design::TextStyle::Caption, font()));
+    hint->setForegroundRole(QPalette::PlaceholderText);
+    hint->setWordWrap(true);
+    m_error = new FieldError;
+    auto *hintBox = new QWidget;
+    m_hintOrError = new QStackedLayout(hintBox);
+    m_hintOrError->addWidget(hint);
+    m_hintOrError->addWidget(m_error);
 
     m_calendar = new QCalendarWidget;
     m_calendar->setGridVisible(true);
@@ -64,13 +71,13 @@ GoToDatePanel::GoToDatePanel(const QDate &start, QWidget *parent)
     layout->addWidget(title);
     layout->addWidget(prompt);
     layout->addWidget(m_input);
-    layout->addWidget(m_error);
+    layout->addWidget(hintBox);
     layout->addWidget(m_calendar, 1);
     layout->addLayout(buttons);
 
     // Typing moves the calendar (when the text is a date); clicking fills the box.
     connect(m_input, &QLineEdit::textChanged, this, [this](const QString &text) {
-        m_error->hide();
+        showHint();
         if (const auto d = WeatherInput::parseDate(text)) {
             const QSignalBlocker block(m_calendar);
             m_calendar->setSelectedDate(*d);
@@ -79,7 +86,7 @@ GoToDatePanel::GoToDatePanel(const QDate &start, QWidget *parent)
     connect(m_calendar, &QCalendarWidget::selectionChanged, this, [this] {
         const QSignalBlocker block(m_input);
         m_input->setText(shown(m_calendar->selectedDate()));
-        m_error->hide();
+        showHint();
     });
     connect(m_input, &QLineEdit::returnPressed, this, &GoToDatePanel::tryAccept);
     connect(go, &QPushButton::clicked, this, &GoToDatePanel::tryAccept);
@@ -88,13 +95,18 @@ GoToDatePanel::GoToDatePanel(const QDate &start, QWidget *parent)
     setFocusProxy(m_input);
 }
 
+void GoToDatePanel::showHint()
+{
+    m_error->setMessage(QString());
+    m_hintOrError->setCurrentIndex(0);
+}
+
 void GoToDatePanel::tryAccept()
 {
     const auto d = WeatherInput::parseDate(m_input->text());
     if (!d) {
-        m_error->setText("⚠ That is not a date I can read. "
-                         "Try 2026-10-21 or October 21, 2026.");
-        m_error->show();
+        m_error->setMessage("We can't read that date. Try 2026-10-21 or October 21, 2026.");
+        m_hintOrError->setCurrentWidget(m_error);
         return;
     }
     emit dateChosen(*d);

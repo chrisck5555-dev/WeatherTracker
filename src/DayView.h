@@ -8,6 +8,7 @@
 class AppState;
 class Card;
 class QBoxLayout;
+class EarlierYearsTable;
 class QGridLayout;
 class QHBoxLayout;
 class QLabel;
@@ -31,6 +32,10 @@ class DayView : public QWidget
     Q_OBJECT
 
 public:
+    // Hidden in a page stack, the page answers at once (PageHints).
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+    int heightForWidth(int width) const override;
     DayView(AppState &state, Repository &repo, QWidget *parent = nullptr);
 
     void reload() { if (isVisible()) refresh(); }   // call after saving (Stage 7)
@@ -72,7 +77,7 @@ private:
     QLabel *m_eventsEmpty = nullptr;
     Card *m_earlierCard = nullptr;         // "On this day in earlier years"
     QLabel *m_earlierEmpty = nullptr;
-    QGridLayout *m_earlierGrid = nullptr;
+    EarlierYearsTable *m_earlierTable = nullptr;
     QWidget *m_week = nullptr;             // "This week" (D63): its heading and the strip
     WeekStrip *m_weekStrip = nullptr;
     QVBoxLayout *m_rootLayout = nullptr, *m_leftLayout = nullptr;

@@ -18,8 +18,10 @@
 #include "Card.h"
 #include "Design.h"
 #include "EventTypes.h"
+#include "EarlierYearsTable.h"
 #include "Format.h"
 #include "Icons.h"
+#include "PageHints.h"
 #include "Repository.h"
 #include "Responsive.h"
 #include "Typography.h"
@@ -32,7 +34,6 @@ namespace {
 constexpr int kBannerMin = 112, kBannerMax = 200;
 constexpr double kBannerShare = 0.18;   // of the card's width
 constexpr int kEmptyMax = 720;          // the empty state's text column
-constexpr int kEarlierYears = 5;        // rows in "On this day in earlier years"
 constexpr int kNoteLines = 5;           // the Note card's room before it grows
 constexpr int kTwoColumnDetails = 700;  // the Weather card's width for two columns of details
 constexpr int kDetailColumnGap = 24;    // between the two columns: wider than label to value (S3)
@@ -175,13 +176,8 @@ DayView::DayView(AppState &state, Repository &repo, QWidget *parent)
     m_earlierEmpty = label("No weather was recorded on this date in earlier years.",
                            Design::TextStyle::Body, true);
     m_earlierCard->body()->addWidget(m_earlierEmpty);
-    auto *table = new QWidget;
-    m_earlierGrid = new QGridLayout(table);
-    m_earlierGrid->setContentsMargins(0, 0, 0, 0);
-    m_earlierGrid->setHorizontalSpacing(Design::kGapLabel);
-    m_earlierGrid->setVerticalSpacing(Design::kGapButtons);
-    m_earlierGrid->setColumnStretch(3, 1);
-    m_earlierCard->body()->addWidget(table);
+    m_earlierTable = new EarlierYearsTable;               // shared with Analytics
+    m_earlierCard->body()->addWidget(m_earlierTable);
     m_noteText->setMaximumWidth(Design::kParagraphMaxWidth);             // T4
     // Room for a few lines, so the card keeps its size from day to day; longer notes grow it.
     m_noteText->setAlignment(Qt::AlignLeft | Qt::AlignTop);
@@ -443,54 +439,23 @@ void DayView::refresh()
     refreshEarlierYears(date, units);
 }
 
-// "On this day in earlier years": the same date's high, low and precipitation, newest first
-// (TB4), for the last five years that have it. Units in the headers, one decimal (TB1, TB2).
+// "On this day in earlier years" (EarlierYearsTable, shared with Analytics).
 void DayView::refreshEarlierYears(const QDate &date, Units::System units)
 {
-    while (QLayoutItem *item = m_earlierGrid->takeAt(0)) {
-        delete item->widget();
-        delete item;
-    }
-    QList<QPair<QDate, WeatherDay>> rows;
-    const auto first = m_repo.firstWeatherDate();
-    for (int back = 1; first && rows.size() < kEarlierYears; ++back) {
-        const QDate earlier = date.addYears(-back);       // February 29 becomes the 28th
-        if (!earlier.isValid() || earlier.year() < first->year())
-            break;
-        if (const auto w = m_repo.weatherFor(earlier))
-            rows << qMakePair(earlier, *w);
-    }
-    m_earlierEmpty->setVisible(rows.isEmpty());
-    m_earlierGrid->parentWidget()->setVisible(!rows.isEmpty());
-    if (rows.isEmpty())
-        return;
+    m_earlierEmpty->setVisible(!m_earlierTable->showDay(date, m_repo, units));
+}
 
-    const QString unit = Units::tempUnit(units);
-    const QStringList headers{"Year", "High (" + unit + ")", "Low (" + unit + ")", "Precipitation"};
-    for (int c = 0; c < headers.size(); ++c)
-        m_earlierGrid->addWidget(label(headers[c], Design::TextStyle::Body, true, false), 0, c,
-                                 (c == 1 || c == 2) ? Qt::AlignRight | Qt::AlignTop : Qt::AlignLeft | Qt::AlignTop);
-    auto temperature = [units](const std::optional<double> &c) {
-        if (!c)
-            return QString::fromUtf8("\u2013");                 // nothing recorded
-        QString t = QString::number(Units::cToDisplay(*c, units), 'f', 1);
-        return t == "-0.0" ? QStringLiteral("0.0") : t;
-    };
-    for (int r = 0; r < rows.size(); ++r) {
-        const QDate &d = rows[r].first;
-        const WeatherDay &w = rows[r].second;
-        QString year = QString::number(d.year());
-        if (d.day() != date.day())
-            year += " (" + QLocale().toString(d, "MMMM d") + ")";
-        const QStringList cells{year, temperature(w.highC), temperature(w.lowC),
-                                Format::precipitation(w.precipType, w.precipMm, units)};
-        for (int c = 0; c < cells.size(); ++c) {
-            QLabel *cell = label(cells[c], Design::TextStyle::Body, false, c == 3);
-            cell->setFont(tabularDigits(cell->font()));       // T5
-            if (cells[c] == QString::fromUtf8("\u2013") || cells[c] == Format::notRecorded())
-                cell->setForegroundRole(QPalette::PlaceholderText);
-            m_earlierGrid->addWidget(cell, r + 1, c,
-                                     (c == 1 || c == 2) ? Qt::AlignRight | Qt::AlignTop : Qt::AlignLeft | Qt::AlignTop);
-        }
-    }
+QSize DayView::sizeHint() const
+{
+    return PageHints::skip(this) ? QSize(0, 0) : QWidget::sizeHint();
+}
+
+QSize DayView::minimumSizeHint() const
+{
+    return PageHints::skip(this) ? QSize(0, 0) : QWidget::minimumSizeHint();
+}
+
+int DayView::heightForWidth(int width) const
+{
+    return PageHints::skip(this) ? 0 : QWidget::heightForWidth(width);
 }

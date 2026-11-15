@@ -86,9 +86,7 @@ void BarChart::paintEvent(QPaintEvent *)
         p.drawRect(QRectF(x, yOf(v), barW, plot.bottom() - yOf(v)));
     }
 
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(pal.color(QPalette::Mid), 1));
-    p.drawRect(plot);
+    p.setBrush(Qt::NoBrush);                    // no frame (CH1)
 
     int widest = 0;
     for (const QString &t : m_data.labels)

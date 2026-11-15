@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "ChartLabels.h"
 #include "ClayPaint.h"
 #include "Format.h"
 #include "Typography.h"
@@ -59,24 +60,14 @@ void LineChart::paintEvent(QPaintEvent *)
         return;
     }
 
-    // Legend (only when there is more than one line), top right
     const int count = int(m_data.values.size());
-    if (count > 1) {
-        double lx = width() - 16.0;
-        for (int s = count - 1; s >= 0; --s) {
-            const double textW = fm.horizontalAdvance(m_data.names[s]);
-            lx -= textW;
-            p.setPen(pal.color(QPalette::WindowText));
-            p.drawText(QRectF(lx, 8, textW + 2, 24), Qt::AlignVCenter | Qt::AlignLeft,
-                       m_data.names[s]);
-            lx -= 38;
-            p.setPen(QPen(m_colors.value(s), 4));
-            p.drawLine(QPointF(lx, 20), QPointF(lx + 28, 20));
-            lx -= 18;
-        }
-    }
-
-    const QRectF plot(64, 44, width() - 64 - 16, height() - 44 - 38);
+    // CH2: with more than one line, each is named at its right end instead of in a legend.
+    QList<ChartLabels::Label> labels;
+    if (count > 1)
+        for (int s = 0; s < count; ++s)
+            labels << ChartLabels::Label{m_data.names.value(s), m_colors.value(s), 0.0};
+    const double labelRoom = ChartLabels::width(fm, labels);
+    const QRectF plot(64, 44, width() - 64 - 16 - labelRoom, height() - 44 - 38);
     const int n = m_data.days();
     auto yOf = [&](double v) {
         return plot.bottom() - (v - axis->min) / (axis->max - axis->min) * plot.height();
@@ -114,9 +105,17 @@ void LineChart::paintEvent(QPaintEvent *)
         }
     }
 
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(pal.color(QPalette::Mid), 1));
-    p.drawRect(plot);
+    for (int s = 0; s < labels.size(); ++s) {
+        labels[s].y.reset();
+        const auto &values = m_data.values[s];
+        for (int i = int(values.size()) - 1; i >= 0; --i)
+            if (values[i]) {
+                labels[s].y = yOf(*values[i]);
+                break;
+            }
+    }
+    ChartLabels::draw(p, plot, fm, labels, pal.color(QPalette::WindowText));
+    p.setBrush(Qt::NoBrush);                    // no frame (CH1)
 
     QList<int> where;
     QStringList text;

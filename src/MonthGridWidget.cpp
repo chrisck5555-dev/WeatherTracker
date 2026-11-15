@@ -1,5 +1,6 @@
 #include "MonthGridWidget.h"
 
+#include <QHash>
 #include <QHelpEvent>
 #include <QKeyEvent>
 #include <QLocale>
@@ -16,6 +17,7 @@
 #include "Format.h"
 #include "HoverFade.h"
 #include "KeyboardNav.h"
+#include "PageHints.h"
 #include "PeriodMath.h"
 #include "Repository.h"
 #include "ThemeManager.h"
@@ -48,10 +50,27 @@ QFont numberFont(const QFont &base) { return tabularDigits(textFont(Design::Text
 QFont captionFont(const QFont &base) { return tabularDigits(textFont(Design::TextStyle::Caption, base)); }
 
 // The widest the day number and high/low can be, so every month gets the same arrangement.
-double numberWidth(const QFont &base) { return QFontMetricsF(numberFont(base)).horizontalAdvance("00"); }
+// Measured once per font: layouts ask many times, for hidden pages too (Chris, 2026-11-14:
+// switching to Analytics was slow).
+double numberWidth(const QFont &base)
+{
+    static QHash<QString, double> cache;
+    const QString key = base.key();
+    if (const auto it = cache.constFind(key); it != cache.constEnd())
+        return *it;
+    const double w = QFontMetricsF(numberFont(base)).horizontalAdvance("00");
+    cache.insert(key, w);
+    return w;
+}
 double highLowWidth(const QFont &base)
 {
-    return QFontMetricsF(captionFont(base)).horizontalAdvance(QString::fromUtf8("-00° / -00°"));
+    static QHash<QString, double> cache;
+    const QString key = base.key();
+    if (const auto it = cache.constFind(key); it != cache.constEnd())
+        return *it;
+    const double w = QFontMetricsF(captionFont(base)).horizontalAdvance(QString::fromUtf8("-00° / -00°"));
+    cache.insert(key, w);
+    return w;
 }
 
 // "8° / 1°"; one of them alone is named.
@@ -248,6 +267,8 @@ int MonthGridWidget::keyHeight(double width) const
 
 int MonthGridWidget::heightForWidth(int width) const
 {
+    if (PageHints::skip(this))
+        return 0;
     const double tile = minTileHeight(tileWidth(width));
     return int(std::ceil(kNamesHeight + kNamesGap + 6 * tile + 5 * kTileGap + kKeyGap
                          + keyHeight(width)));
@@ -255,11 +276,15 @@ int MonthGridWidget::heightForWidth(int width) const
 
 QSize MonthGridWidget::sizeHint() const
 {
+    if (PageHints::skip(this))
+        return QSize(0, 0);
     return QSize(7 * 183 + 6 * kTileGap + 2 * kRingRoom, heightForWidth(1336));
 }
 
 QSize MonthGridWidget::minimumSizeHint() const
 {
+    if (PageHints::skip(this))
+        return QSize(0, 0);
     // The narrowest at which every tile still has its number, picture and markers.
     const int w = 7 * int(std::ceil(numberWidth(font()) + kPairGap + kPicture + 2 * kPad))
                 + 6 * kTileGap + 2 * kRingRoom;

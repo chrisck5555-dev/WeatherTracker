@@ -5,6 +5,8 @@
 
 #include "Format.h"
 
+#include <QLocale>
+
 namespace Records {
 
 namespace {
@@ -32,7 +34,14 @@ struct Streak {
     QDate end;
 };
 
-QString shortDate(const QDate &d) { return d.toString("MMM d, yyyy"); }
+// "July 16": no weekday, and no year while every day is in one year, since the page's title
+// already names it (plan 2.6). Set by build().
+bool g_withYear = true;
+
+QString shortDate(const QDate &d)
+{
+    return QLocale().toString(d, g_withYear ? QStringLiteral("MMMM d, yyyy") : QStringLiteral("MMMM d"));
+}
 
 QString streakText(const Streak &s, const QString &word)
 {
@@ -76,6 +85,7 @@ QList<Item> build(const QMap<QDate, WeatherDay> &days, Units::System u, const QD
         if (!d.isEmpty()) { any = true; break; }
     if (!any)
         return rows;
+    g_withYear = days.firstKey().year() != days.lastKey().year();
 
     const bool imp = u == Units::System::Imperial;
     const int decimals = imp ? 2 : 1;

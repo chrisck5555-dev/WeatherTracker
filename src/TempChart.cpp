@@ -5,6 +5,7 @@
 #include <QPolygonF>
 #include <algorithm>
 
+#include "ChartLabels.h"
 #include "ClayPaint.h"
 #include "Format.h"
 #include "ThemeManager.h"
@@ -37,12 +38,14 @@ void drawSeries(QPainter &p, const QList<std::optional<double>> &values,
 
 TempChart::TempChart(QWidget *parent) : QWidget(parent) {}
 
-void TempChart::setData(const ChartMath::TempSeries &series, Period period, Units::System units)
+void TempChart::setData(const ChartMath::TempSeries &series, Period period, Units::System units,
+                        const QString &when)
 {
+    m_when = when;
     m_data = series;
     m_period = period;
     m_units = units;
-    setAccessibleName("Temperature chart");
+    setAccessibleName("Temperature, " + when);
     setAccessibleDescription(ChartMath::describeTemperatures(series, Units::tempUnit(units)));
     update();                                   // schedule a repaint; never paint directly
 }
@@ -66,7 +69,7 @@ void TempChart::paintEvent(QPaintEvent *)
     p.setPen(pal.color(QPalette::WindowText));
     p.setFont(title);
     p.drawText(QRectF(12, 6, width() - 24, 28), Qt::AlignVCenter | Qt::AlignLeft,
-               "Temperature (" + Units::tempUnit(m_units) + ")");
+               "Temperature, " + m_when + " (" + Units::tempUnit(m_units) + ")");   // CH5
     p.setFont(f);
 
     const auto axis = ChartMath::temperatureAxis(m_data);
@@ -75,18 +78,10 @@ void TempChart::paintEvent(QPaintEvent *)
         return;
     }
 
-    double lx = width() - 190.0;                // legend, top right
-    for (const auto &[name, color] : {std::pair<QString, QColor>{"High", theme.high},
-                                      std::pair<QString, QColor>{"Low", theme.low}}) {
-        p.setPen(QPen(color, 4));
-        p.drawLine(QPointF(lx, 20), QPointF(lx + 28, 20));
-        p.setPen(pal.color(QPalette::WindowText));
-        p.drawText(QRectF(lx + 34, 8, 50, 24), Qt::AlignVCenter | Qt::AlignLeft, name);
-        lx += 90;
-    }
-
     // --- Plot area and coordinate helpers ---
-    const QRectF plot(64, 44, width() - 64 - 16, height() - 44 - 38);
+    // CH2: room at the right for the lines' names instead of a legend.
+    const double labelRoom = ChartLabels::width(fm, {{"High", theme.high, 0.0}, {"Low", theme.low, 0.0}});
+    const QRectF plot(64, 44, width() - 64 - 16 - labelRoom, height() - 44 - 38);
     const int n = m_data.days();
     // Screen y grows DOWNWARD, so a bigger value must give a smaller y.
     auto yOf = [&](double v) {
@@ -122,11 +117,18 @@ void TempChart::paintEvent(QPaintEvent *)
     // --- The two lines (low first, so high is on top) ---
     drawSeries(p, m_data.low, theme.low, xOf, yOf);
     drawSeries(p, m_data.high, theme.high, xOf, yOf);
+    auto lastY = [&](const QList<std::optional<double>> &v) -> std::optional<double> {
+        for (int i = int(v.size()) - 1; i >= 0; --i)
+            if (v[i])
+                return yOf(*v[i]);
+        return std::nullopt;
+    };
+    ChartLabels::draw(p, plot, fm, {{"High", theme.high, lastY(m_data.high)},
+                                    {"Low", theme.low, lastY(m_data.low)}},
+                      pal.color(QPalette::WindowText));
 
-    // --- Frame and x labels ---
+    // --- x labels (no frame: CH1) ---
     p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(pal.color(QPalette::Mid), 1));
-    p.drawRect(plot);
 
     QList<int> where;                           // day index of each candidate label
     QStringList text;

@@ -40,17 +40,24 @@ QString validateNumber(const QString &text, std::optional<double> min,
     case Parse::Blank:
         return QString();                      // blank = not recorded, always allowed
     case Parse::Invalid:
-        return QStringLiteral("Type a number, like 12.5");
+        return QStringLiteral("Type a number");      // short: it fits beside or under the box
     case Parse::Ok:
         break;
     }
     // FM5: plain words that say how to fix it.
     if ((min && v < *min) || (max && v > *max)) {
         if (min && max)
-            return QString("Type a number from %1 to %2").arg(*min).arg(*max);
+            return QString("Type %1 to %2").arg(*min).arg(*max);
         return min ? QString("Type %1 or more").arg(*min) : QString("Type %1 or less").arg(*max);
     }
     value = v;
+    return QString();
+}
+
+QString checkHighLow(const std::optional<double> &highC, const std::optional<double> &lowC)
+{
+    if (highC && lowC && *lowC > *highC + 1e-9)
+        return QStringLiteral("The low is higher than the high");
     return QString();
 }
 

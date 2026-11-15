@@ -76,6 +76,24 @@ private slots:
         QCOMPARE(WeatherInput::spokenUnit("%"), QString("percent"));
     }
 
+    void highLow()
+    {
+        // FM12: only a low above the high is a problem; equal, missing or blank is fine.
+        QCOMPARE(WeatherInput::checkHighLow(10.0, 12.0), QString("The low is higher than the high"));
+        QVERIFY(WeatherInput::checkHighLow(10.0, 10.0).isEmpty());
+        QVERIFY(WeatherInput::checkHighLow(12.0, -3.0).isEmpty());
+        QVERIFY(WeatherInput::checkHighLow(std::nullopt, 5.0).isEmpty());
+        QVERIFY(WeatherInput::checkHighLow(5.0, std::nullopt).isEmpty());
+        // The limits, as the editor gives them to the fields (°C).
+        std::optional<double> v;
+        QVERIFY(WeatherInput::validateNumber("-90", WeatherInput::kColdestC, WeatherInput::kHottestC, v).isEmpty());
+        QVERIFY(WeatherInput::validateNumber("60", WeatherInput::kColdestC, WeatherInput::kHottestC, v).isEmpty());
+        QCOMPARE(WeatherInput::validateNumber("61", WeatherInput::kColdestC, WeatherInput::kHottestC, v),
+                 QString("Type -90 to 60"));
+        QCOMPARE(WeatherInput::validateNumber("-91", WeatherInput::kColdestC, WeatherInput::kHottestC, v),
+                 QString("Type -90 to 60"));
+    }
+
     void ranges()
     {
         std::optional<double> v;

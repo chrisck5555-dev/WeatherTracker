@@ -395,6 +395,13 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
     });
     connect(yearView, &YearView::monthActivated, this,
             [openOnCalendar](const QDate &d) { openOnCalendar(Period::Month, d); });
+    // A highlight in Analytics opens its day, as a record does (Chris, 2026-11-14).
+    connect(statsView, &StatsView::dayActivated, this, [this](const QDate &d) {
+        animate(m_tabStack->currentWidget(), ViewTransition::Kind::Forward, [this, d] {
+            setActiveTab(Tab::Calendar);
+            m_state->openCalendar(Period::Day, d);
+        });
+    });
     connect(recordsView, &RecordsView::dayActivated, this, [this](const QDate &d) {
         animate(m_tabStack->currentWidget(), ViewTransition::Kind::Forward, [this, d] {
             setActiveTab(Tab::Calendar);
@@ -628,6 +635,9 @@ void MainWindow::layoutFrame()
     m_pageArea->setGeometry(0, 0, w, h);
     // While editing, Save and Cancel are pinned at the bottom and the page ends above them.
     const int footerH = m_editing ? EditorFooter::footerHeight() : 0;
+    // L8: 16 between the page and the window's bottom too, as at its sides (Chris,
+    // 2026-11-14: the charts ran into the bottom edge). The editor's strip has its own 16.
+    const int bottom = m_editing ? footerH : Design::kWindowMargin;
     m_editorFooter->setVisible(m_editing);
     if (m_editing) {
         m_editorFooter->setGeometry(0, h - footerH, w, footerH);
@@ -646,13 +656,13 @@ void MainWindow::layoutFrame()
         m_pageArea->bar()->setGeometry(w - sbw, 0, sbw, h);
     } else if (floating) {
         m_bars->setGeometry(0, 0, w, barsH);
-        m_pageArea->setPageMargins(barsH, right, footerH);  // L9: 16 below the tab row
+        m_pageArea->setPageMargins(barsH, right, bottom);   // L9: 16 below the tab row
         m_pageArea->setFocusClearance(m_bars->barsBottom());
         const int top = barsH - Design::kBarToPage;        // the scroll bar starts below the tab row
         m_pageArea->bar()->setGeometry(w - sbw, top, sbw, std::max(0, h - top));
         m_bars->raise();
     } else {
-        m_pageArea->setPageMargins(0, right, footerH);
+        m_pageArea->setPageMargins(0, right, bottom);
         m_pageArea->setFocusClearance(0);
         m_pageArea->bar()->setGeometry(w - sbw, 0, sbw, h);
     }

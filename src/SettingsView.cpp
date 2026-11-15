@@ -228,8 +228,9 @@ SettingsView::SettingsView(Repository &repo, QWidget *parent)
     units->body()->addWidget(m_unitRow);
     auto *size = card("Text size");
     size->body()->addWidget(m_sizeRow);
+    // Always there, so choosing a size never moves the cards below it (Chris, 2026-11-14).
+    m_sizeNote->setText("A new size is used when you press Done. Weather Tracker then restarts.");
     size->body()->addWidget(paragraph(m_sizeNote));
-    setSizeNote(QString());
     auto *look = card("Look");
     // Style and Brightness side by side, the second going under the first when they don't
     // fit (Chris, 2026-11-13).
@@ -497,12 +498,6 @@ void SettingsView::replaceData(const QString &file, const QString &what)
     QCoreApplication::quit();
 }
 
-// The note under the text sizes takes no room while it's empty.
-void SettingsView::setSizeNote(const QString &text)
-{
-    m_sizeNote->setText(text);
-    m_sizeNote->parentWidget()->setVisible(!text.isEmpty());
-}
 
 void SettingsView::open()
 {
@@ -521,7 +516,6 @@ void SettingsView::open()
         const QSignalBlocker quiet(m_motion);
         m_motion->setChecked(m_repo.setting("motion", "on") != "off");
     }
-    setSizeNote(QString());
     refreshBackupInfo();
     refreshPrivacy();
 }
@@ -743,9 +737,6 @@ void SettingsView::chooseSize(TextSize::Size size)
 {
     // Chosen now, used when she presses Done (Cancel forgets it).
     m_pendingSize = size;
-    const bool same = std::abs(TextSize::factor(size) - Display::currentScaleFactor()) < 0.001;
-    setSizeNote(same ? QString()
-                     : QString("Weather Tracker restarts to use this size when you press Done."));
 }
 
 // Done: keep everything. A new text size needs a restart, so ask about that now.

@@ -49,6 +49,10 @@ class EditorView : public QWidget
     Q_OBJECT
 
 public:
+    // Hidden in a page stack, the page answers at once (PageHints).
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+    int heightForWidth(int width) const override;
     EditorView(Repository &repo, QWidget *parent = nullptr);
 
     void open(const QDate &date);
@@ -86,6 +90,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    bool checkHighLow();                        // FM12: the low isn't above the high
     void save();
     void applyUnits();
     void updatePrecipState();
@@ -131,6 +136,7 @@ private:
     ChoiceGroup *m_cloud = nullptr;
     QList<ChoiceGroup *> m_groups;
     FieldError *m_typeError = nullptr;
+    FieldError *m_pairError = nullptr;          // FM12, under the temperature pair
     QPlainTextEdit *m_note = nullptr;
     QList<QCheckBox *> m_eventBoxes;
     QList<QString> m_eventKeys;         // same order as m_eventBoxes

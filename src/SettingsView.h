@@ -54,7 +54,6 @@ private:
     void finish();                      // Done
     void cancel();                      // Cancel: back to how Settings opened
     void useDefaults();
-    void setSizeNote(const QString &text);
     void refreshBackupInfo();
     void refreshPrivacy();              // the update-check switch follows the saved setting
     void showProblemReport();           // preview, then save and show the file

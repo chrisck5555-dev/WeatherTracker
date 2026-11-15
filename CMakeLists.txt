@@ -75,6 +75,8 @@ add_executable(WeatherTracker WIN32
     src/Markers.h
     src/DayView.cpp
     src/DayView.h
+    src/EarlierYearsTable.cpp
+    src/EarlierYearsTable.h
     src/WeekView.cpp
     src/WeekView.h
     src/WeekStrip.cpp
@@ -103,10 +105,13 @@ add_executable(WeatherTracker WIN32
     src/TempChart.h
     src/ChartsView.cpp
     src/ChartsView.h
+    src/ChartLabels.h
     src/BarChart.cpp
     src/BarChart.h
     src/LineChart.cpp
     src/LineChart.h
+    src/RecordRows.cpp
+    src/RecordRows.h
     src/RecordsView.cpp
     src/RecordsView.h
     src/PanelHost.cpp
@@ -143,6 +148,8 @@ add_executable(WeatherTracker WIN32
     src/HoverFade.cpp
     src/HoverFade.h
     src/KeyboardNav.h
+    src/PageHints.h
+    src/WrapLabel.h
     src/EnterKey.h
     src/UndoBar.cpp
     src/UndoBar.h

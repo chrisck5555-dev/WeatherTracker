@@ -15,6 +15,7 @@ struct NumberSpec {
 };
 
 class FieldError;
+class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 
@@ -48,6 +49,10 @@ public:
     std::optional<double> value() const;             // original if untouched, else typed (storage units)
 
     bool validate();                            // shows/clears the error; true = OK
+    // Where the error goes: beside the unit, in the row's own room (the default), or
+    // floating in the gap under the field, as wide as `spanTo` reaches (pairs).
+    void placeErrorBelow(QWidget *host, QWidget *spanTo = nullptr);
+    void setMarked(bool marked);                // the error outline for a pair's message (FM12)
     void setError(const QString &message);
     QString error() const;
     void setInputEnabled(bool on);
@@ -72,6 +77,8 @@ private:
     QLineEdit *m_edit = nullptr;
     QLabel *m_unitLabel = nullptr;
     FieldError *m_error = nullptr;
+    QHBoxLayout *m_row = nullptr;
+    bool m_marked = false;
     std::optional<double> m_original;
     QString m_shownText;
 };
