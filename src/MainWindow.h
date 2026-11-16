@@ -19,12 +19,14 @@ class MonthGridWidget;
 class PageArea;
 class PageHeader;
 class PanelHost;
+class TitleBar;
 class PeriodSelector;
 class QCloseEvent;
 class QPushButton;
 class QShortcut;
 class QStackedWidget;
 class QTimer;
+class QVariantAnimation;
 class Repository;
 class SettingsView;
 class TourOverlay;
@@ -40,6 +42,8 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
     bool focusNextPrevChild(bool next) override;
 
 private:
@@ -64,7 +68,8 @@ private:
     void deleteDay(const QDate &date);  // with an Undo in the undo bar
     void reloadData();                  // after data changed outside the editor
     // Runs `change` with a short animation over `area` (none when Motion is off).
-    void animate(QWidget *area, ViewTransition::Kind kind, const std::function<void()> &change);
+    void animate(QWidget *area, ViewTransition::Kind kind, const std::function<void()> &change,
+                 bool fromPointer = false);
     QWidget *contentArea() const;       // the part of the current tab that changes with the date
     ViewTransition::Kind towards(const QDate &date) const;   // later = forward
     void refreshMotion();               // Settings or Windows may have turned animations off
@@ -106,6 +111,19 @@ private:
     QTimer *m_dayTimer = nullptr;
     PanelHost *m_panelHost = nullptr;
     TourOverlay *m_tour = nullptr;
+    TitleBar *m_titleBar = nullptr;
+    bool isCaptionPoint(const QPoint &p) const;
+    void fitTitleBar(int width);
+    int m_titleBarLevel = -1;     // D79/D80: 0 words, 1 icons, 2 icons and "Add today"
+    bool m_addShort = false;
+    // D81: the title bar's buttons change width smoothly when they switch between words and
+    // icons; each entry is one button's start and end.
+    struct TitleMorph { QPushButton *button; int from; int to; QString fromText; };
+    QList<TitleMorph> m_morphs;
+    QVariantAnimation *m_titleMorph = nullptr;
+    void setMorphFrame(double t);
+    void releaseMorphWidths();
+    void endTitleMorph();
     int m_panelKind = 0;                // 0 none, 1 search, 2 go to date, 3 commands
     QList<QShortcut *> m_shortcuts;
     bool m_editing = false;

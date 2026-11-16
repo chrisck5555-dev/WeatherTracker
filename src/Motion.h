@@ -16,4 +16,9 @@ Level level();                      // the check box combined with Windows' sett
 int fadeMs(int fullMs);             // Full: fullMs; Reduced: fullMs; Off: 0
 int moveMs(int fullMs);             // Full: fullMs; Reduced and Off: 0
 
+// M18: changes made with the keyboard are instant. The app watches its input and remembers
+// whether the last thing she did was a key or the mouse.
+bool lastInputWasKeyboard();
+void watchInput();                  // once, from main()
+
 } // namespace Motion

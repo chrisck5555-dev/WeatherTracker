@@ -136,6 +136,8 @@ add_executable(WeatherTracker WIN32
     src/CrashGuard.cpp
     src/CrashGuard.h
     src/ThemeManager.cpp
+    src/TitleBar.cpp
+    src/TitleBar.h
     src/ThemeManager.h
     src/ClayPaint.cpp
     src/ClayPaint.h
@@ -161,6 +163,8 @@ add_executable(WeatherTracker WIN32
     src/ChoiceButtons.cpp
     src/ChoiceButtons.h
     src/FlowLayout.cpp
+    src/FrameLog.cpp
+    src/FrameLog.h
     src/FlowLayout.h
     src/Glass.cpp
     src/Glass.h
@@ -181,7 +185,7 @@ add_executable(WeatherTracker WIN32
 
 target_link_libraries(WeatherTracker PRIVATE Qt6::Widgets Qt6::Network Qt6::Svg WeatherCore)
 if(WIN32)
-    target_link_libraries(WeatherTracker PRIVATE user32 gdi32)   # Windows' settings: animation effects, scroll bar width
+    target_link_libraries(WeatherTracker PRIVATE user32 gdi32 dwmapi)   # Windows' settings; the title bar's shadow (RZ6)
 endif()
 
 # Tests

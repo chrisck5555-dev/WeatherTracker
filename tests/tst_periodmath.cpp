@@ -67,8 +67,13 @@ private slots:
         QCOMPARE(PeriodMath::step(QDate(2026, 12, 31), Period::Day, +1), QDate(2027, 1, 1));
         QCOMPARE(PeriodMath::step(QDate(2027, 3, 1),   Period::Day, -1), QDate(2027, 2, 28));
         QCOMPARE(PeriodMath::step(QDate(2026, 10, 5),  Period::Week, +1), QDate(2026, 10, 12));
+        // A month keeps the day's place: the same weekday, the same week of the month.
+        QCOMPARE(PeriodMath::step(QDate(2026, 11, 15), Period::Month, +1), QDate(2026, 12, 20));
+        QCOMPARE(PeriodMath::step(QDate(2026, 12, 20), Period::Month, -1), QDate(2026, 11, 15));
+        QCOMPARE(PeriodMath::step(QDate(2026, 12, 31), Period::Month, +1), QDate(2027, 1, 28));  // 5th Thu -> last
         QCOMPARE(PeriodMath::step(QDate(2027, 1, 31),  Period::Month, +1), QDate(2027, 2, 28));
-        QCOMPARE(PeriodMath::step(QDate(2028, 1, 31),  Period::Month, +1), QDate(2028, 2, 29));
+        QCOMPARE(PeriodMath::step(QDate(2028, 1, 31),  Period::Month, +1), QDate(2028, 2, 28));  // 5th Mon -> 4th
+        QCOMPARE(PeriodMath::step(QDate(2026, 11, 1),  Period::Month, -1), QDate(2026, 10, 4));
         QCOMPARE(PeriodMath::step(QDate(2026, 11, 30), Period::Season, +1), QDate(2027, 2, 28));
     }
 

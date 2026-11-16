@@ -16,11 +16,14 @@
 #include "PanelHost.h"
 #include "ThemeManager.h"
 #include "Design.h"
+#include "FrameLog.h"
+#include "Motion.h"
 #include "Icons.h"
 #include "Theme.h"
 #include "Typography.h"
 
 #include <QCheckBox>
+#include <cmath>
 
 namespace {
 
@@ -82,6 +85,19 @@ TourOverlay::TourOverlay(QWidget *root, PanelHost *host, Hooks hooks)
 {
     setFocusPolicy(Qt::NoFocus);
     setGeometry(root->rect());
+    m_glide = new QVariantAnimation(this);
+    m_glide->setDuration(250);
+    m_glide->setStartValue(0.0);
+    m_glide->setEndValue(1.0);
+    QEasingCurve curve(QEasingCurve::BezierSpline);           // M4: asymmetric ease-in-out
+    curve.addCubicBezierSegment(QPointF(0.3, 0.0), QPointF(0.0, 1.0), QPointF(1.0, 1.0));
+    m_glide->setEasingCurve(curve);
+    connect(m_glide, &QVariantAnimation::valueChanged, this,
+            [this](const QVariant &v) { applyGlide(v.toDouble()); });
+    connect(m_glide, &QVariantAnimation::finished, this, [this] {
+        FrameLog::stop("tour");
+        applyGlide(1.0);
+    });
     hide();
 
     m_steps = {
@@ -342,10 +358,27 @@ void TourOverlay::refreshTargets(bool force)
     }
     if (!force && holes == m_holes && important == m_important)
         return;
+    const bool glide = !force && Motion::level() == Motion::Level::Full && m_card
+                       && m_card->isVisible() && holes.size() == m_shownHoles.size()
+                       && !holes.isEmpty();
     m_holes = holes;
     m_important = important;
+    m_fromHoles = m_shownHoles;
+    if (!glide)
+        setShownHoles(holes);
+    placeCard();
+    if (glide) {
+        m_glide->stop();
+        FrameLog::start("tour");
+        m_glide->start();
+    }
+    update();
+}
 
-    // The overlay only exists outside the holes, so clicks inside a hole reach the widget.
+// The overlay only exists outside the holes, so clicks inside a hole reach the widget.
+void TourOverlay::setShownHoles(const QList<QRect> &holes)
+{
+    m_shownHoles = holes;
     if (holes.isEmpty()) {
         clearMask();
     } else {
@@ -354,8 +387,24 @@ void TourOverlay::refreshTargets(bool force)
             region -= roundedRegion(h, kHoleRadius);
         setMask(region);
     }
-    placeCard();
     update();
+}
+
+void TourOverlay::applyGlide(double t)
+{
+    auto mix = [t](int a, int b) { return int(std::lround(a + (b - a) * t)); };
+    if (m_fromHoles.size() == m_holes.size()) {
+        QList<QRect> now;
+        for (int i = 0; i < m_holes.size(); ++i) {
+            const QRect &a = m_fromHoles[i], &b = m_holes[i];
+            now << QRect(QPoint(mix(a.left(), b.left()), mix(a.top(), b.top())),
+                         QPoint(mix(a.right(), b.right()), mix(a.bottom(), b.bottom())));
+        }
+        setShownHoles(now);
+    }
+    if (m_card && m_cardFrom != m_cardTo)
+        m_card->move(mix(m_cardFrom.x(), m_cardTo.x()), mix(m_cardFrom.y(), m_cardTo.y()));
+    FrameLog::frame("tour");
 }
 
 void TourOverlay::placeCard()
@@ -399,7 +448,18 @@ void TourOverlay::placeCard()
             }
         }
     }
-    m_card->move(best);
+    // Glide there when the card is already showing (plan 3.5), otherwise appear in place.
+    if (m_card->isVisible() && Motion::level() == Motion::Level::Full && best != m_cardTo
+        && best != m_card->pos()) {
+        m_cardFrom = m_card->pos();
+        m_cardTo = best;
+        m_glide->stop();
+        FrameLog::start("tour");
+        m_glide->start();
+    } else if (m_glide->state() != QAbstractAnimation::Running) {
+        m_cardFrom = m_cardTo = best;
+        m_card->move(best);
+    }
     m_card->show();
     m_card->raise();
     m_host->setAvoid(m_card->geometry());                 // a panel opens beside the card
@@ -458,7 +518,7 @@ void TourOverlay::paintEvent(QPaintEvent *)
     p.fillRect(rect(), Theme::smoke());                   // DLG7: the 30% smoke
     p.setPen(QPen(ThemeManager::instance()->colors().accent, 4));
     p.setBrush(Qt::NoBrush);
-    for (const QRect &h : m_holes)
+    for (const QRect &h : m_shownHoles)
         p.drawPath(ClayPaint::shape(QRectF(h).adjusted(-2, -2, 2, 2), kHoleRadius + 2));
 }
 

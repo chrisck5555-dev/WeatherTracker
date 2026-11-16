@@ -4,6 +4,7 @@
 #include <QPointer>
 #include <QRect>
 #include <QSet>
+#include <QVariantAnimation>
 #include <QWidget>
 #include <functional>
 
@@ -95,6 +96,13 @@ private:
 
     QList<TourTarget> m_targets;
     QList<QRect> m_holes;
+    // Plan 3.5: the card and the spotlight glide to the next step over 250 ms (M4: an
+    // asymmetric ease-in-out; M10: no bounce). Reduced and Off: they jump (M11, M19).
+    QList<QRect> m_shownHoles, m_fromHoles;      // drawn and masked; glide toward m_holes
+    QPoint m_cardFrom, m_cardTo;
+    QVariantAnimation *m_glide = nullptr;
+    void applyGlide(double t);
+    void setShownHoles(const QList<QRect> &holes);
     QList<QRect> m_important;
     QTimer *m_timer = nullptr;
 };

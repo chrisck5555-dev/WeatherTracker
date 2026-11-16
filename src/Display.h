@@ -26,7 +26,7 @@ int scrollBarWidth();
 // Version 1.1.0 ships with the view animations turned off: they felt choppy. The code stays
 // so the 1.2.0 overhaul can replace it. While this is false the Settings check box is hidden
 // and the saved "motion" choice is kept as it is.
-inline constexpr bool kViewAnimationsInThisVersion = false;
+inline constexpr bool kViewAnimationsInThisVersion = true;   // 1.2.0: plan 3.5
 
 // Start a new copy of the program at this scale. The caller then quits.
 bool relaunchWithScale(double factor);

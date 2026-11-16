@@ -120,7 +120,7 @@ int FlowLayout::doLayout(const QRect &rect, bool apply) const
     total += m_h * int(visible.size() - 1);
 
     // Grid mode, when the group doesn't fit one line (K10).
-    if (m_grid && total > width) {
+    if (m_grid && !m_oneLine && total > width) {
         int y = rect.y(), lines = 0;
         QList<Placed> cells;
         for (const Placed &p : visible) {
@@ -157,7 +157,7 @@ int FlowLayout::doLayout(const QRect &rect, bool apply) const
     int x = 0;
     for (const Placed &p : visible) {
         const int w = std::min(p.w, width);
-        if (!lines.isEmpty() && !lines.last().isEmpty() && x + m_h + w > width) {
+        if (!m_oneLine && !lines.isEmpty() && !lines.last().isEmpty() && x + m_h + w > width) {
             lines.append(QList<Placed>());
             x = 0;
         }
@@ -189,7 +189,7 @@ int FlowLayout::doLayout(const QRect &rect, bool apply) const
         int rightW = 0;
         for (int i = split; i < line.size(); ++i)
             rightW += line[i].w + (i > split ? m_h : 0);
-        int rx = rect.x() + width - rightW;
+        int rx = std::max(lx, rect.x() + width - rightW);    // never over the left items
         for (int i = split; i < line.size(); ++i) {
             place(line[i].item, rx, y, line[i].w, lineH);
             rx += line[i].w + m_h;

@@ -2,10 +2,12 @@
 
 #include <QPointer>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <functional>
 
 #include "Glass.h"
 
+class QGraphicsOpacityEffect;
 class QPushButton;
 class UndoMessage;
 
@@ -40,6 +42,7 @@ public:
     // 0 otherwise.
     int space() const;
     void place();                      // bottom centre of the host
+    double motionOpacity() const { return m_opacity; }   // its shadow fades with it
 
 signals:
     void spaceChanged(int space);
@@ -66,4 +69,15 @@ private:
     std::function<void()> m_undoAction;
     QString m_undoLabel;
     int m_space = 0;
+    // Plan 3.5: it rises 12 px into place over 150 ms and sinks away over 100 ms; a new
+    // message fades in over the old one. Reduced: fades only. Off: none (M11, M19).
+    void animateTo(bool shown);
+    void applyMotion();
+    QVariantAnimation m_motion;
+    double m_progress = 1;             // 0 = away (12 px down, clear), 1 = in place
+    double m_opacity = 1;
+    bool m_leaving = false;
+    QGraphicsOpacityEffect *m_effect = nullptr;
+    QGraphicsOpacityEffect *m_textEffect = nullptr;
+    QVariantAnimation m_textFade;
 };

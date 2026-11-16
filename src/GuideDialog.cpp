@@ -105,7 +105,9 @@ GuideDialog::GuideDialog(QWidget *parent)
 
         "<h2>Settings</h2>"
         "<p>Choose metric or imperial units, the text size, and the look (soft or high "
-        "contrast, light or dark). Your changes show at once: press <b>Done</b> to keep them, "
+        "contrast, light or dark), and whether the view moves a little when it changes "
+        "(<b>Short animations when the view changes</b>). Your changes show at once: press "
+        "<b>Done</b> to keep them, "
         "<b>Cancel</b> to put everything back, or <b>Use the default settings</b>. A new text "
         "size is used when you press Done, and Weather Tracker restarts for it. Your records "
         "are always stored in metric, so switching units never changes them.</p>"

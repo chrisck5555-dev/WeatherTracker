@@ -476,12 +476,12 @@ int runOne(const QString &label, int w, int h, QApplication &app)
                 const double t0 = clock.nsecsElapsed() / 1e6;
                 QTest::mouseClick(next, Qt::LeftButton);
                 clicks << clock.nsecsElapsed() / 1e6 - t0;
-                waitMs(ViewTransition::kDurationMs + 250);
+                waitMs(ViewTransition::kStepMs + 250);
                 if (!log.stamps.isEmpty()) firsts << log.stamps.first() - t0;
                 for (int i = 1; i < log.stamps.size(); ++i) gaps << log.stamps[i] - log.stamps[i - 1];
             }
             cover->removeEventFilter(&log);
-            writeGaps("old slide", gaps, firsts, frameMs);
+            writeGaps("page step", gaps, firsts, frameMs);
             out(QString("  time inside the click (taking the 'before' picture): median %1").arg(ms(spread(clicks).median)));
         } else {
             out("  (not found)");

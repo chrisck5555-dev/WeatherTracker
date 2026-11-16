@@ -40,6 +40,7 @@
 #include "Repository.h"
 #include "Theme.h"
 #include "ThemeManager.h"
+#include "TitleBar.h"
 #include "UpdateChecker.h"
 #include "Version.h"
 #include "Typography.h"
@@ -231,7 +232,11 @@ SettingsView::SettingsView(Repository &repo, QWidget *parent)
     size->body()->addWidget(m_sizeRow);
     // Always there, so choosing a size never moves the cards below it (Chris, 2026-11-14).
     m_sizeNote->setText("A new size is used when you press Done. Weather Tracker then restarts.");
-    size->body()->addWidget(paragraph(m_sizeNote));
+    QWidget *note = paragraph(m_sizeNote);
+    // The note wraps to the card's width and never makes the card wider, so Units and Text
+    // size still pair whenever their buttons fit (Chris, 2026-11-13).
+    note->setSizePolicy(QSizePolicy::Ignored, note->sizePolicy().verticalPolicy());
+    size->body()->addWidget(note);
     auto *look = card("Look");
     // Style and Brightness side by side, the second going under the first when they don't
     // fit (Chris, 2026-11-13).
@@ -303,6 +308,12 @@ SettingsView::SettingsView(Repository &repo, QWidget *parent)
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);    // SC1: never sideways
     scroll->setWidget(m_page);
     scroll->viewport()->setAutoFillBackground(false);   // let the background show through
+    if (TitleBar::enabled()) {
+        // RZ6: the caption buttons are at the top right; the scroll bar starts below them.
+        auto *clear = new QWidget;
+        clear->setFixedHeight(Design::kTarget);
+        scroll->addScrollBarWidget(clear, Qt::AlignTop);
+    }
     m_page->setAutoFillBackground(false);
 
     // --- Done stays pinned at the bottom right, with SC4's hard edge (plan 2.7, K3) ---

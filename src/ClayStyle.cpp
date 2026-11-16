@@ -211,6 +211,66 @@ void drawLabel(QPainter &p, const QRect &rect, const QString &text, const QIcon 
     p.restore();
 }
 
+// D81: a title bar button changing between words and icons. Its icon slides from where it
+// sat in the old layout to where it sits in the new one, the words they share stay, and the
+// rest fades: the old words out over the first 80 ms of 150, the new in over the last 100.
+// Everything is clipped inside the button, so nothing spills while it narrows.
+void drawMorphLabel(QPainter &p, const QRect &rect, const QString &toText, const QIcon &icon,
+                    const QFont &font, const QColor &color, bool filledIcon, const QWidget *w)
+{
+    const QString fromText = w->property("wtMorphFromText").toString();
+    const int fromWidth = w->property("wtMorphFromWidth").toInt();
+    const int toWidth = w->property("wtMorphToWidth").toInt();
+    const double t = w->property("wtMorphT").toDouble();
+    const double pos = w->property("wtMorphPos").toDouble();
+    const QFontMetrics fm(font);
+    QPixmap pm;
+    const qreal dpr = w->devicePixelRatioF();
+    const QString fluent = Icons::nameOf(icon);
+    if (!fluent.isEmpty())
+        pm = Icons::pixmap(fluent, Design::kIconInText, color, filledIcon, dpr);
+    else if (!icon.isNull())
+        pm = icon.pixmap(QSize(Design::kIconInText, Design::kIconInText), dpr);
+    const int iconW = pm.isNull() ? 0 : Design::kIconInText;
+    auto startX = [&](const QString &text, int width) {
+        const int tw = text.isEmpty() ? 0 : fm.size(Qt::TextShowMnemonic, text).width();
+        const int gap = (iconW && !text.isEmpty()) ? Design::kGapButtons : 0;
+        return rect.left() + (width - (iconW + gap + tw)) / 2;
+    };
+    const double x0 = startX(fromText, fromWidth), x1 = startX(toText, toWidth);
+    const int x = qRound(x0 + (x1 - x0) * pos);
+    const int iconY = rect.top() + (rect.height() - Design::kIconInText) / 2;
+
+    int shared = 0;
+    while (shared < fromText.size() && shared < toText.size() && fromText[shared] == toText[shared])
+        ++shared;
+    const QString prefix = toText.left(shared);
+    const double ms = t * 150.0;
+    const double outA = std::clamp(1.0 - ms / 80.0, 0.0, 1.0);
+    const double inA = std::clamp((ms - 50.0) / 100.0, 0.0, 1.0);
+
+    p.save();
+    p.setClipRect(rect.adjusted(0, 0, -Design::kGapButtons, 0));
+    if (!pm.isNull())
+        p.drawPixmap(QPoint(x, iconY), pm);
+    p.setFont(font);
+    const int textX = x + iconW + (iconW ? Design::kGapButtons : 0);
+    auto text = [&](const QString &s, int at, double alpha) {
+        if (s.isEmpty() || alpha <= 0.001)
+            return;
+        QColor c = color;
+        c.setAlphaF(float(c.alphaF() * alpha));
+        p.setPen(c);
+        p.drawText(QRect(at, rect.top(), fm.horizontalAdvance(s) + 1, rect.height()),
+                   Qt::AlignVCenter | Qt::AlignLeft | Qt::TextShowMnemonic, s);
+    };
+    const int suffixX = textX + fm.horizontalAdvance(prefix);
+    text(prefix, textX, 1.0);
+    text(fromText.mid(shared), suffixX, outA);
+    text(toText.mid(shared), suffixX, inA);
+    p.restore();
+}
+
 } // namespace
 
 ClayStyle::ClayStyle() : QProxyStyle("Fusion"), m_motion(new ButtonMotion) {}
@@ -287,7 +347,10 @@ void ClayStyle::drawControl(ControlElement element, const QStyleOption *opt, QPa
             QRect r = b->rect;
             if (kind != Kind::Quiet && !ClayPaint::contrastLook())
                 r.translate(0, qRound(1.0 - liftOf(w, opt)));   // follows the button down
-            drawLabel(*p, r, b->text, b->icon, f, fg, selected, underline, w);
+            if (w && w->property("wtMorph").toBool())
+                drawMorphLabel(*p, r, b->text, b->icon, f, fg, selected, w);   // D81
+            else
+                drawLabel(*p, r, b->text, b->icon, f, fg, selected, underline, w);
             return;
         }
     }

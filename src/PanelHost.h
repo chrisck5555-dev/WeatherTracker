@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QPixmap>
 #include <QPointer>
+#include <QVariantAnimation>
 #include <QSize>
 #include <QWidget>
 #include <functional>
@@ -47,6 +49,18 @@ protected:
 
 private:
     void place();
+    // G8, plan 3.5: the card grows out of its button over 150 ms and shrinks back over
+    // 100 ms (scale 94% to 100% and a fade, never from 0, M15). Opened or closed with the
+    // keyboard, it is instant (M18); Reduced fades only, Off is instant (M11, M19).
+    void startGrow(bool opening);
+    void endGrow();
+    QPointF growOrigin() const;
+    QVariantAnimation m_grow;
+    QPixmap m_picture;                                // the card, while it grows or shrinks
+    QPixmap m_under;                                  // the window under the card, as it opens
+    QWidget *m_veil = nullptr;                        // draws the growing card over the real one
+    bool m_growing = false;
+    bool m_shrinking = false;
 
     GlassBackdrop *m_backdrop;
     std::function<int()> m_top;

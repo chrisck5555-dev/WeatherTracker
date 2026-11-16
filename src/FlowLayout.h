@@ -23,8 +23,12 @@ public:
 
     void addWidget(QWidget *widget, int flags = None);
     void setGridWhenWrapped(bool on) { m_grid = on; invalidate(); }
+    // Keeps every item on one line, even if it runs a little past the right edge (D81: the
+    // title bar while its buttons morph, so the bar never jumps to two rows for a moment).
+    void setOneLine(bool on) { if (m_oneLine != on) { m_oneLine = on; invalidate(); } }
     int lineCount() const { return m_lines; }         // after the last layout
     int horizontalGap() const { return m_h; }
+    void setHorizontalGap(int gap) { m_h = gap; invalidate(); }
     int verticalGap() const { return m_v; }
 
     void addItem(QLayoutItem *item) override;
@@ -48,6 +52,7 @@ private:
     QList<Entry> m_items;
     int m_h, m_v;
     bool m_grid = false;
+    bool m_oneLine = false;
     mutable int m_lines = 0;
     mutable QHash<int, int> m_hfw;          // height for each width asked, until invalidated
 };

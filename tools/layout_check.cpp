@@ -422,6 +422,7 @@ int runChild(const QString &sizeName)
     seed(repo);
     repo.setSetting("style", "clay");
     repo.setSetting("brightness", "light");
+    repo.setSetting("motion", "off");              // measure the pages, not pictures of them
     QApplication::setFont(appFont(QApplication::font()));   // the app's own font, as in main.cpp
     ThemeManager themes(repo);
     MainWindow window(repo);

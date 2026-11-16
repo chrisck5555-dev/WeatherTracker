@@ -3,13 +3,17 @@
 #include <QAccessible>
 #include <QEnterEvent>
 #include <QLabel>
+#include <QGraphicsOpacityEffect>
 #include <QPainter>
+#include <cmath>
 #include <QPushButton>
 #include <algorithm>
 
 #include "Design.h"
 #include "FlowLayout.h"
+#include "FrameLog.h"
 #include "Icons.h"
+#include "Motion.h"
 
 // The message: asks for the width of its text on one line, or for `wrapWidth` once the bar
 // has decided it wraps beside the buttons (RZ5).
@@ -67,6 +71,7 @@ protected:
         if (!m_bar || Glass::solid())
             return;
         QPainter p(this);
+        p.setOpacity(m_bar->motionOpacity());
         Glass::drawShadow(p, QRectF(m_bar->geometry().translated(-pos())), m_bar->radius(),
                           Design::kElevationDialog);
     }
@@ -112,7 +117,80 @@ UndoBar::UndoBar(GlassBackdrop *backdrop, QWidget *host)
     m_shadow = new BarShadow(this, host);
     m_shadow->hide();
     host->installEventFilter(this);            // follows the window's size on every page
+
+    m_effect = new QGraphicsOpacityEffect(this);
+    m_effect->setOpacity(1);
+    m_effect->setEnabled(false);               // only while it moves
+    setGraphicsEffect(m_effect);
+    m_textEffect = new QGraphicsOpacityEffect(m_text);
+    m_textEffect->setEnabled(false);
+    m_text->setGraphicsEffect(m_textEffect);
+    m_motion.setStartValue(0.0);
+    m_motion.setEndValue(1.0);
+    connect(&m_motion, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        m_progress = v.toDouble();
+        applyMotion();
+        FrameLog::frame("undo bar");
+    });
+    connect(&m_motion, &QVariantAnimation::finished, this, [this] {
+        FrameLog::stop("undo bar");
+        m_effect->setEnabled(false);
+        if (m_leaving) {
+            m_leaving = false;
+            hide();
+        }
+        m_progress = 1;
+        m_opacity = 1;
+        place();
+    });
+    m_textFade.setDuration(100);
+    m_textFade.setStartValue(0.0);
+    m_textFade.setEndValue(1.0);
+    m_textFade.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&m_textFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        m_textEffect->setOpacity(v.toDouble());
+    });
+    connect(&m_textFade, &QVariantAnimation::finished, this, [this] { m_textEffect->setEnabled(false); });
     hide();
+}
+
+// The animation's frame: 12 px below its place and clear at 0, in place at 1 (M4: entering
+// eases out, leaving eases in).
+void UndoBar::applyMotion()
+{
+    const bool moves = Motion::level() == Motion::Level::Full;
+    const double e = m_leaving ? 1 - std::pow(1 - m_progress, 2)           // ease-in, reversed
+                               : 1 - std::pow(1 - m_progress, 3);          // ease-out
+    m_opacity = m_leaving ? 1 - e : e;
+    m_effect->setOpacity(m_opacity);
+    place();
+    if (moves)
+        move(x(), y() + int(std::round(12 * (1 - m_opacity))));
+    syncShadow();
+}
+
+void UndoBar::animateTo(bool shown)
+{
+    m_motion.stop();
+    const int ms = Motion::level() == Motion::Level::Off ? 0
+                   : Motion::level() == Motion::Level::Reduced ? 120
+                   : shown ? 150 : 100;
+    if (ms == 0) {
+        m_effect->setEnabled(false);
+        m_progress = m_opacity = 1;
+        m_leaving = false;
+        if (shown) {
+            place();
+        } else {
+            hide();
+        }
+        return;
+    }
+    m_leaving = !shown;
+    m_effect->setEnabled(true);
+    m_motion.setDuration(ms);
+    FrameLog::start("undo bar");
+    m_motion.start();
 }
 
 bool UndoBar::event(QEvent *event)
@@ -157,9 +235,20 @@ void UndoBar::showMessage(const QString &text, std::function<void()> undo)
     m_undoAction = std::move(undo);
     m_undoLabel = m_undoAction ? text : QString();
     m_undo->setVisible(bool(m_undoAction));
+    const bool already = isVisible() && !m_leaving;
     place();
     show();
     raise();
+    if (already && Motion::level() != Motion::Level::Off) {   // a new message fades in
+        m_textEffect->setEnabled(true);
+        m_textFade.stop();
+        m_textFade.start();
+    } else if (!already) {
+        animateTo(true);
+    } else {
+        m_motion.stop();
+        m_leaving = false;
+    }
     m_remainingMs = Design::kUndoSeconds * 1000;
     m_timer.start(m_remainingMs);
     // K1: Narrator reads the message without moving the keyboard focus (WCAG 4.1.3).
@@ -183,7 +272,8 @@ bool UndoBar::undo()
 void UndoBar::dismiss()
 {
     m_timer.stop();
-    hide();
+    if (isVisible() && !m_leaving)
+        animateTo(false);
 }
 
 void UndoBar::forget()

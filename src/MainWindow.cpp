@@ -22,6 +22,8 @@
 #include <QStyle>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QVariantAnimation>
+#include <QEasingCurve>
 
 #include "AppLog.h"
 #include "Artwork.h"
@@ -61,6 +63,8 @@
 #include "PageArea.h"
 #include "PageHeader.h"
 #include "Motion.h"
+#include "FrameLog.h"
+#include "TitleBar.h"
 #include "Typography.h"
 
 namespace {
@@ -330,6 +334,7 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
         m_undoBar->update();
     });
     m_transition->setFloating({m_undoBar, m_bars});   // they stay above, not in the pictures
+    m_transition->setContent(m_pages);                // pictured without the background
     auto stopAnimation = [this] {
         if (!m_inAnimatedChange)
             m_transition->finish();
@@ -341,10 +346,7 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
     connect(m_tabButtons, &ChoiceButtons::choiceMade, this, [this](int index) {
         if (index == m_tabStack->currentIndex())
             return;
-        animate(m_tabStack->currentWidget(),
-                index > m_tabStack->currentIndex() ? ViewTransition::Kind::Forward
-                                                   : ViewTransition::Kind::Backward,
-                [this, index] { setActiveTab(static_cast<Tab>(index)); });
+        setActiveTab(static_cast<Tab>(index));    // M13: tabs change instantly
     });
 
     // --- Wiring: navigation ---
@@ -374,7 +376,7 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
     connect(m_header, &PageHeader::zoomOutRequested, this, [this] {
         const Period p = m_state->period(Tab::Calendar);
         const Period out = p == Period::Month ? Period::Year : Period::Month;
-        animate(contentArea(), ViewTransition::Kind::Backward, [this, out] {
+        animate(contentArea(), ViewTransition::Kind::ZoomOut, [this, out] {   // CAL2, M8
             m_state->clearBack();
             m_state->setPeriod(Tab::Calendar, out);
         });
@@ -384,9 +386,9 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
         const Tab tab = static_cast<Tab>(i);
         connect(m_selectors[i], &PeriodSelector::periodChosen, this,
                 [this, tab](Period p) {
-                    // Day, Week, Month, Year: a bigger period comes from the right.
+                    // Day, Week, Month, Year: a bigger period zooms out, a smaller one in (M8).
                     const auto kind = int(p) > int(m_state->period(tab))
-                        ? ViewTransition::Kind::Forward : ViewTransition::Kind::Backward;
+                        ? ViewTransition::Kind::ZoomOut : ViewTransition::Kind::ZoomIn;
                     animate(contentArea(), kind, [this, tab, p] {
                         m_state->clearBack();     // choosing a view starts fresh
                         m_state->setPeriod(tab, p);
@@ -398,8 +400,8 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
 
     // --- Wiring: drilling in and Back ---
     auto openOnCalendar = [this](Period p, const QDate &d) {
-        animate(contentArea(), ViewTransition::Kind::Forward,      // deeper
-                [this, p, d] { m_state->openCalendar(p, d); });
+        animate(contentArea(), ViewTransition::Kind::ZoomIn,       // deeper, out of the tile
+                [this, p, d] { m_state->openCalendar(p, d); }, true);
     };
     connect(monthGrid, &MonthGridWidget::dayActivated, this, [openOnCalendar, this](const QDate &d) {
         openOnCalendar(Period::Day, d);
@@ -413,28 +415,28 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
             [openOnCalendar](const QDate &d) { openOnCalendar(Period::Month, d); });
     // A highlight in Analytics opens its day, as a record does (Chris, 2026-11-14).
     connect(statsView, &StatsView::dayActivated, this, [this](const QDate &d) {
-        animate(m_tabStack->currentWidget(), ViewTransition::Kind::Forward, [this, d] {
+        animate(m_tabStack->currentWidget(), ViewTransition::Kind::ZoomIn, [this, d] {
             setActiveTab(Tab::Calendar);
             m_state->openCalendar(Period::Day, d);
-        });
+        }, true);
     });
     connect(recordsView, &RecordsView::dayActivated, this, [this](const QDate &d) {
-        animate(m_tabStack->currentWidget(), ViewTransition::Kind::Forward, [this, d] {
+        animate(m_tabStack->currentWidget(), ViewTransition::Kind::ZoomIn, [this, d] {
             setActiveTab(Tab::Calendar);
             m_state->openCalendar(Period::Day, d);
-        });
+        }, true);
     });
     connect(m_header->backButton(), &QPushButton::clicked, this, [this] {
-        animate(contentArea(), ViewTransition::Kind::Backward, [this] { m_state->goBack(); });
+        animate(contentArea(), ViewTransition::Kind::ZoomOut, [this] { m_state->goBack(); });
     });
 
     // --- Wiring: editor ---
     connect(dayView, &DayView::editRequested, this, [this](const QDate &d) {
-        animate(m_calendarStack, ViewTransition::Kind::Forward, [this, d] { openEditor(d); });
+        animate(m_pages, ViewTransition::Kind::Rise, [this, d] { openEditor(d); });
         tourReport("editorOpened");
     });
     connect(m_editor, &EditorView::finished, this, [this, monthGrid](bool saved) {
-        animate(m_calendarStack, ViewTransition::Kind::Backward, [this, monthGrid, saved] {
+        animate(m_pages, ViewTransition::Kind::Sink, [this, monthGrid, saved] {
             m_editing = false;
             if (m_backupPending)
                 runBackup();                  // the midnight backup that was waiting
@@ -493,12 +495,12 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
     // --- Wiring: settings and help ---
     connect(m_settingsButton, &QPushButton::clicked, this, [this] {
         m_settings->open();
-        animate(m_pages, ViewTransition::Kind::Forward, [this] { m_pages->setCurrentIndex(1); });
+        animate(m_pages, ViewTransition::Kind::Rise, [this] { m_pages->setCurrentIndex(1); });
         tourReport("settingsOpened");
     });
     connect(m_settings, &SettingsView::done, this, [this] {
         refreshMotion();                          // the Motion choice may have changed
-        animate(m_pages, ViewTransition::Kind::Backward, [this] {
+        animate(m_pages, ViewTransition::Kind::Sink, [this] {
             m_pages->setCurrentIndex(0);
             refreshNav();
         });
@@ -623,6 +625,231 @@ MainWindow::MainWindow(Repository &repo, QWidget *parent)
     m_dayTimer->setInterval(60 * 1000);
     connect(m_dayTimer, &QTimer::timeout, this, &MainWindow::checkNewDay);
     m_dayTimer->start();
+
+    // RZ6 (D77): the toolbar row is the title bar, with the caption buttons at the top right.
+    if (TitleBar::enabled()) {
+        m_titleBar = new TitleBar(this, [this](const QPoint &p) { return isCaptionPoint(p); });
+        m_bars->setTitleBar(m_titleBar->width());
+        layoutFrame();
+    }
+}
+
+// K9's exception (D79): when the title bar's row doesn't fit on one line with words, Search,
+// Go to date, Settings and Help show only their icons (44 x 44); the tooltips and Narrator
+// names keep the words, and the words come back once the row fits again. If even that doesn't
+// fit (the smallest windows), Add today's weather shortens to "Add today" (D80).
+void MainWindow::fitTitleBar(int width)
+{
+    struct Item { QPushButton *button; QString words; };
+    const Item items[] = {{m_searchButton, "Search"}, {m_goToDateButton, "Go to date"},
+                          {m_settingsButton, "Settings"}, {m_helpButton, "Help"}};
+    QPushButton *const all[] = {m_addTodayButton, m_searchButton, m_goToDateButton,
+                                m_settingsButton, m_helpButton};
+    // What shows now: a running morph (D81) shows its current frame. Its widths are freed
+    // while measuring, so the measurements are the buttons' own.
+    const bool morphing = m_titleMorph && m_titleMorph->state() == QAbstractAnimation::Running;
+    int shownWidth[5];
+    QString shownText[5];
+    for (int i = 0; i < 5; ++i) {
+        shownWidth[i] = all[i]->width();
+        shownText[i] = all[i]->text();
+    }
+    if (morphing)
+        releaseMorphWidths();
+
+    auto apply = [&](int level) {
+        const bool icons = level >= 1;
+        for (const Item &it : items) {
+            QPushButton *b = it.button;
+            if (!b->property("wtTip").isValid())
+                b->setProperty("wtTip", b->toolTip());
+            const QString tip = b->property("wtTip").toString();
+            b->setText(icons ? QString() : it.words);
+            b->setAccessibleName(it.words);                       // Narrator always hears the word
+            b->setToolTip(icons ? it.words + ". " + tip : tip);    // TP1: the word, then what it does
+            b->setMinimumWidth(icons ? Design::kTarget : 0);       // Z1
+        }
+        if ((level >= 2) != m_addShort) {
+            m_addShort = level >= 2;
+            refreshAddToday();
+        }
+        for (GlassGroup *g : {m_addGroup, m_findGroup, m_appGroup})
+            if (g->layout())
+                g->layout()->invalidate();
+    };
+    // The row's width on one line: its groups side by side (no gaps between them, D78), and
+    // the strip's inset for the caption buttons.
+    auto need = [&] {
+        int sum = 0;
+        for (GlassGroup *g : {m_addGroup, m_findGroup, m_appGroup})
+            sum += g->sizeHint().width();
+        return sum;
+    };
+    const int room = width - 2 * Design::kWindowMargin
+                   - (m_titleBar->width() + 16 - Design::kWindowMargin - Design::kBarInnerPad);
+    int level = 0;
+    for (; level < 2; ++level) {
+        apply(level);
+        if (need() <= room)
+            break;
+    }
+    if (level == 2)
+        apply(2);
+    if (level == m_titleBarLevel) {
+        if (morphing) {                                   // carry on from the frame on screen
+            for (const TitleMorph &m : m_morphs)
+                for (int i = 0; i < 5; ++i)
+                    if (all[i] == m.button)
+                        m.button->setFixedWidth(shownWidth[i]);
+        }
+        return;
+    }
+    const int previous = m_titleBarLevel;
+    m_titleBarLevel = level;
+
+    // D81 (RZ4's exception): each button's width changes over 150 ms and its words fade.
+    // The first fit, a hidden window, Animations off and changes made with the keyboard
+    // (M18) are instant.
+    if (previous < 0 || !isVisible() || Motion::level() == Motion::Level::Off
+        || Motion::lastInputWasKeyboard()) {
+        if (morphing)
+            m_titleMorph->stop();
+        endTitleMorph();
+        m_findGroup->flow()->invalidate();
+        m_appGroup->flow()->invalidate();
+        return;
+    }
+    if (morphing)
+        m_titleMorph->stop();
+    m_morphs.clear();
+    for (int i = 0; i < 5; ++i) {
+        QPushButton *b = all[i];
+        const int to = b == m_addTodayButton ? b->maximumWidth()
+                                             : std::max(b->sizeHint().width(), b->minimumWidth());
+        if (to == shownWidth[i] && b->text() == shownText[i])
+            continue;
+        m_morphs.append({b, shownWidth[i], to, shownText[i]});
+    }
+    // A big jump narrower (Snap, restoring from maximized) would start the row far past the
+    // caption buttons, so that is instant too; dragging an edge crosses by a few px at a time.
+    int overflow = need() - room;
+    for (const TitleMorph &m : m_morphs)
+        overflow += m.from - m.to;
+    if (m_morphs.isEmpty() || overflow > Design::kWindowMargin) {
+        endTitleMorph();
+        m_findGroup->flow()->invalidate();
+        m_appGroup->flow()->invalidate();
+        return;
+    }
+    if (!m_titleMorph) {
+        m_titleMorph = new QVariantAnimation(this);
+        m_titleMorph->setStartValue(0.0);
+        m_titleMorph->setEndValue(1.0);
+        connect(m_titleMorph, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant &v) { setMorphFrame(v.toDouble()); });
+        connect(m_titleMorph, &QVariantAnimation::finished, this, [this] {
+            FrameLog::stop("titlebar");
+            endTitleMorph();
+        });
+    }
+    m_titleMorph->setDuration(150);
+    m_bars->toolbarFlow()->setOneLine(true);
+    FrameLog::start("titlebar");
+    setMorphFrame(0.0);
+    m_titleMorph->start();
+}
+
+// One frame of D81's morph. t is the time (0 to 1); the width follows M4's asymmetric
+// ease-in-out, and the style fades the words from the same properties (ClayStyle).
+void MainWindow::setMorphFrame(double t)
+{
+    static const QEasingCurve curve = [] {
+        QEasingCurve c(QEasingCurve::BezierSpline);
+        c.addCubicBezierSegment(QPointF(0.3, 0.0), QPointF(0.0, 1.0), QPointF(1.0, 1.0));
+        return c;
+    }();
+    // Reduced (Windows' animation effects off): nothing moves, so the width is at its end
+    // at once and only the words fade (M11, M19).
+    const double pos = Motion::level() == Motion::Level::Full ? curve.valueForProgress(t) : 1.0;
+    FrameLog::frame("titlebar");
+    for (const TitleMorph &m : m_morphs) {
+        QPushButton *b = m.button;
+        b->setProperty("wtMorph", true);
+        b->setProperty("wtMorphFromText", m.fromText);
+        b->setProperty("wtMorphFromWidth", m.from);
+        b->setProperty("wtMorphToWidth", m.to);
+        b->setProperty("wtMorphT", t);
+        b->setProperty("wtMorphPos", pos);
+        b->setFixedWidth(qRound(m.from + (m.to - m.from) * pos));
+        b->update();
+    }
+    // Lay the row out now, so the groups follow their buttons in this same frame.
+    for (GlassGroup *g : {m_addGroup, m_findGroup, m_appGroup})
+        if (QLayout *l = g->layout()) {
+            l->invalidate();
+            l->activate();
+        }
+    m_bars->toolbarFlow()->invalidate();
+    m_bars->toolbarFlow()->activate();
+}
+
+// The widths the buttons have when nothing is morphing.
+void MainWindow::releaseMorphWidths()
+{
+    for (QPushButton *b : {m_searchButton, m_goToDateButton, m_settingsButton, m_helpButton}) {
+        b->setMinimumWidth(b->text().isEmpty() ? Design::kTarget : 0);
+        b->setMaximumWidth(QWIDGETSIZE_MAX);
+    }
+    refreshAddToday();                                   // its own fixed width
+}
+
+void MainWindow::endTitleMorph()
+{
+    for (const TitleMorph &m : m_morphs)
+        m.button->setProperty("wtMorph", QVariant());
+    m_morphs.clear();
+    releaseMorphWidths();
+    m_bars->toolbarFlow()->setOneLine(false);
+    for (QPushButton *b : {m_addTodayButton, m_searchButton, m_goToDateButton,
+                           m_settingsButton, m_helpButton})
+        b->update();
+}
+
+// RZ6: the window is dragged by the toolbar row's empty parts (or, on Settings and the
+// editor, which have no bars, by the top 32 px), never by anything that takes a click.
+bool MainWindow::isCaptionPoint(const QPoint &p) const
+{
+    int limit = TitleBar::kButtonHeight;
+    if (m_pages->currentIndex() == 0 && !m_editing && m_bars->isVisible()) {
+        const int toolbarBottom = m_bars->mapTo(this, QPoint(0, 0)).y() + m_bars->toolbarBottom();
+        limit = m_bars->isFloating() ? toolbarBottom : std::max(0, toolbarBottom);
+    }
+    if (p.y() >= limit)
+        return false;
+    for (QWidget *w = childAt(p); w && w != this; w = w->parentWidget()) {
+        if (w == m_panelHost || w == m_tour)
+            return false;                           // a panel or the tour takes the click
+        if (qobject_cast<QAbstractScrollArea *>(w))
+            break;                                  // the page itself: only its controls count
+        if (qobject_cast<QAbstractButton *>(w) || qobject_cast<QLineEdit *>(w)
+            || qobject_cast<QAbstractSlider *>(w) || (w->focusPolicy() & Qt::ClickFocus))
+            return false;
+    }
+    return true;
+}
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    if (m_titleBar)
+        m_titleBar->place();
+}
+
+bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+{
+    if (m_titleBar && m_titleBar->nativeEvent(message, result))
+        return true;
+    return QMainWindow::nativeEvent(eventType, message, result);
 }
 
 // ---------------- The frame ----------------
@@ -633,6 +860,8 @@ void MainWindow::layoutFrame()
     if (w <= 0 || h <= 0 || !m_undoBar)
         return;
     m_undoBar->place();                                // K1: over the page, which never moves
+    if (m_titleBar)
+        fitTitleBar(w);
     const int barsH = m_bars->heightFor(w);
     // G14: the bars float while they take at most a third of the window's height.
     const bool floating = barsH <= h / 3;
@@ -668,10 +897,12 @@ void MainWindow::layoutFrame()
     m_bars->setVisible(!m_editing);
     if (!floating)
         m_pageArea->barsSlot()->setVisible(!m_editing);
+    // RZ6: the caption buttons sit at the top right, so a scroll bar there starts below them.
+    const int captionTop = m_titleBar ? Design::kTarget : 0;
     if (m_editing) {
         m_pageArea->setPageMargins(Design::kWindowMargin, right, footerH);
         m_pageArea->setFocusClearance(0);
-        m_pageArea->bar()->setGeometry(w - sbw, 0, sbw, h);
+        m_pageArea->bar()->setGeometry(w - sbw, captionTop, sbw, std::max(0, h - captionTop));
     } else if (floating) {
         m_bars->setGeometry(0, 0, w, barsH);
         m_pageArea->setPageMargins(barsH, right, bottom);   // L9: 16 below the tab row
@@ -682,7 +913,7 @@ void MainWindow::layoutFrame()
     } else {
         m_pageArea->setPageMargins(0, right, bottom);
         m_pageArea->setFocusClearance(0);
-        m_pageArea->bar()->setGeometry(w - sbw, 0, sbw, h);
+        m_pageArea->bar()->setGeometry(w - sbw, captionTop, sbw, std::max(0, h - captionTop));
     }
     m_pageArea->bar()->raise();
     m_undoBar->raise();
@@ -774,6 +1005,8 @@ bool MainWindow::focusNextPrevChild(bool next)
 
 void MainWindow::changeEvent(QEvent *event)
 {
+    if (event->type() == QEvent::WindowStateChange && m_titleBar)
+        m_titleBar->place();                        // maximized: keep inside the screen
     // G9: Windows' transparency and battery saver may have changed while she was away.
     if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
         Glass::refreshSystem();
@@ -915,10 +1148,10 @@ void MainWindow::openSearch()
     connect(panel, &SearchPanel::closeRequested, m_panelHost, &PanelHost::closePanel);
     connect(panel, &SearchPanel::dayChosen, this, [this](const QDate &d) {
         m_panelHost->closePanel();
-        animate(m_tabStack->currentWidget(), ViewTransition::Kind::Forward, [this, d] {
+        animate(m_tabStack->currentWidget(), ViewTransition::Kind::ZoomIn, [this, d] {
             setActiveTab(Tab::Calendar);
             m_state->openCalendar(Period::Day, d);
-        });
+        }, true);
     });
     if (auto *input = panel->findChild<QLineEdit *>())
         connect(input, &QLineEdit::textEdited, this, [this] { tourReport("searchTyped"); });
@@ -931,11 +1164,14 @@ void MainWindow::openTodayEditor()
 {
     if (m_editing)
         return;
-    m_state->clearBack();
-    m_state->setPeriod(Tab::Calendar, Period::Day);
-    m_state->setCurrentDate(QDate::currentDate());
-    setActiveTab(Tab::Calendar);
-    openEditor(QDate::currentDate());
+    // It rises like every way into the editor (plan 3.5; instant from Ctrl+N, M18).
+    animate(m_pages, ViewTransition::Kind::Rise, [this] {
+        m_state->clearBack();
+        m_state->setPeriod(Tab::Calendar, Period::Day);
+        m_state->setCurrentDate(QDate::currentDate());
+        setActiveTab(Tab::Calendar);
+        openEditor(QDate::currentDate());
+    });
     tourReport("editorOpened");
 }
 
@@ -1091,8 +1327,9 @@ void MainWindow::refreshAddToday()
         || !m_repo.events(today).isEmpty();
 
     // The main daily action: always the primary button (B1, B2), with its own icon (I3).
-    const QString addText = QStringLiteral("Add today's weather");
-    const QString editText = QStringLiteral("Edit today's weather");
+    // D80: "Add today" when the title bar is at its narrowest; Narrator keeps the full words.
+    const QString addText = m_addShort ? QStringLiteral("Add today") : QStringLiteral("Add today's weather");
+    const QString editText = m_addShort ? QStringLiteral("Edit today") : QStringLiteral("Edit today's weather");
     m_addTodayButton->setText(recorded ? editText : addText);
     m_addTodayButton->setIcon(Icons::icon(recorded ? "calendar_edit" : "calendar_add"));
     m_addTodayButton->setToolTip(QString("%1 (Ctrl+N)").arg(recorded ? "Change what you recorded today"
@@ -1107,6 +1344,7 @@ void MainWindow::refreshAddToday()
         widest = qMax(widest, m_addTodayButton->sizeHint().width());
     }
     m_addTodayButton->setText(keep);
+    m_addTodayButton->setAccessibleName(recorded ? "Edit today's weather" : "Add today's weather");
     m_addTodayButton->setFixedWidth(widest);
     m_addTodayButton->update();
 }
@@ -1162,19 +1400,25 @@ void MainWindow::reloadData()
 
 // ---------------- View transitions ----------------
 
-void MainWindow::animate(QWidget *area, ViewTransition::Kind kind, const std::function<void()> &change)
+void MainWindow::animate(QWidget *area, ViewTransition::Kind kind, const std::function<void()> &change,
+                         bool fromPointer)
 {
-    if (m_tour) {                             // the tour's own overlay must stay on top
+    // The tour's own overlay must stay on top; keyboard changes are instant (M18).
+    if (m_tour || Motion::lastInputWasKeyboard()) {
         change();
         return;
     }
-    m_transition->capture(area);
+    // A zoom in grows out of what she clicked, which is under the pointer.
+    QWidget *host = static_cast<QWidget *>(m_transition->parent());
+    const QPoint origin = fromPointer ? host->mapFromGlobal(QCursor::pos()) : QPoint();
+    // Rising into the editor or Settings, or sinking back, changes the bars too.
+    m_transition->capture(area, kind == ViewTransition::Kind::Rise || kind == ViewTransition::Kind::Sink);
     if (m_undoBar->isVisible())
         m_undoBar->raise();                   // the undo bar stays above the fading picture
     m_inAnimatedChange = true;
     change();
     m_inAnimatedChange = false;
-    m_transition->play(kind);
+    m_transition->play(kind, origin);
 }
 
 ViewTransition::Kind MainWindow::towards(const QDate &date) const

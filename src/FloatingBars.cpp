@@ -20,6 +20,7 @@ FloatingBars::FloatingBars(GlassBackdrop *backdrop, QScrollArea *area, QWidget *
 {
     setProperty("wtFloats", true);          // the layout check: drawn above the page on purpose
     auto *column = new QVBoxLayout(this);
+    m_column = column;
     column->setContentsMargins(Design::kWindowMargin, Design::kWindowMargin,
                                Design::kWindowMargin, Design::kBarToPage);
     column->setSpacing(Design::kBarRowGap);
@@ -45,13 +46,58 @@ GlassGroup *FloatingBars::addGroup(Row row, bool pushRight)
 int FloatingBars::heightFor(int width) const
 {
     const int inner = width - 2 * Design::kWindowMargin;
-    return Design::kWindowMargin + m_flows[0]->heightForWidth(inner) + Design::kBarRowGap
+    return (m_titleBar ? 0 : Design::kWindowMargin) + m_flows[0]->heightForWidth(inner) + Design::kBarRowGap
          + m_flows[1]->heightForWidth(inner) + Design::kBarToPage;
 }
 
 int FloatingBars::barsBottom() const
 {
     return height() - Design::kBarToPage;
+}
+
+void FloatingBars::setTitleBar(int captionWidth)
+{
+    m_titleBar = true;
+    // The strip starts at the window's top edge; its buttons sit 8 inside it (the groups'
+    // own padding, L9), and the groups' buttons are 16 apart (8 + 8, no gap between groups).
+    m_column->setContentsMargins(Design::kWindowMargin, 0, Design::kWindowMargin, Design::kBarToPage);
+    m_flows[0]->setHorizontalGap(0);
+    // The last group's buttons end 16 before the caption buttons (at the window's corner).
+    m_flows[0]->setContentsMargins(0, 0, captionWidth + 16 - Design::kWindowMargin - Design::kBarInnerPad, 0);
+    for (GlassGroup *g : m_groups)
+        if (g->parentWidget() == m_rows[0])
+            g->setPlain(true);
+    updateGeometry();
+    update();
+}
+
+int FloatingBars::toolbarBottom() const
+{
+    return m_rows[0]->geometry().bottom() + 1;
+}
+
+// The title bar's strip: glass across the whole width with square corners (R4), or solid
+// in the glass colour when glass is off or the bars scroll with the page (G9, G14), and
+// E2's line along its bottom.
+void FloatingBars::paintStrip(QPainter &p)
+{
+    const auto c = ThemeManager::instance()->colors();
+    const QRect strip(0, 0, width(), toolbarBottom());
+    if (!Glass::solid() && m_floating) {
+        p.save();
+        p.setClipRect(strip);
+        QWidget *frame = m_backdrop->frame() ? m_backdrop->frame() : window();
+        const QRect inFrame(mapTo(frame, strip.topLeft()), strip.size());
+        m_backdrop->paint(p, QRectF(strip), inFrame);
+        QColor glass = c.raised;
+        glass.setAlphaF(float(Glass::frost()));                  // G3
+        p.fillRect(strip, glass);
+        p.restore();
+    } else {
+        p.fillRect(strip, c.raised);
+    }
+    const int ow = ClayPaint::outlineWidth();
+    p.fillRect(QRect(0, strip.bottom() + 1 - ow, width(), ow), c.border);
 }
 
 void FloatingBars::setFloating(bool floating)
@@ -126,10 +172,13 @@ void FloatingBars::paintEvent(QPaintEvent *)
         }
     }
 
+    if (m_titleBar)
+        paintStrip(p);
+
     // E1: each glass group's shadow, under it (the groups paint themselves on top).
     if (m_floating && !Glass::solid())
         for (GlassGroup *g : m_groups)
-            if (g->isVisible())
+            if (g->isVisible() && !g->isPlain())
                 Glass::drawShadow(p, QRectF(g->mapTo(this, QPoint(0, 0)), g->size()), g->radius(),
                                   Design::kElevationBar);
 }

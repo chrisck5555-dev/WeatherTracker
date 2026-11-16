@@ -8,6 +8,7 @@ class FlowLayout;
 class GlassBackdrop;
 class GlassGroup;
 class QScrollArea;
+class QVBoxLayout;
 
 // The toolbar and the tab row (G14, L9): two rows of glass groups that float above the
 // page. Each row is a flow of whole groups (G7): a group that doesn't fit moves to the next
@@ -35,6 +36,11 @@ public:
     // G14: false while the bars scroll with the page (they'd take over a third of the window).
     bool isFloating() const { return m_floating; }
     void setFloating(bool floating);
+    // RZ6, D78: the toolbar row is the title bar: one full-width glass strip from the window's
+    // top, its groups set apart by space, stopping short of the caption buttons.
+    void setTitleBar(int captionWidth);
+    int toolbarBottom() const;        // where the toolbar row (the strip) ends
+    FlowLayout *toolbarFlow() const { return m_flows[0]; }
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -47,4 +53,7 @@ private:
     FlowLayout *m_flows[2];
     QList<GlassGroup *> m_groups;
     bool m_floating = true;
+    bool m_titleBar = false;
+    QVBoxLayout *m_column = nullptr;
+    void paintStrip(QPainter &p);
 };

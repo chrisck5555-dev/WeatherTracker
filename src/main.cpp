@@ -55,6 +55,7 @@ static int runApp(int argc, char *argv[])
     app.installEventFilter(&enterKey);
     DialogSmoke smoke;                         // DLG7: a dialog dims the window behind it
     app.installEventFilter(&smoke);
+    Motion::watchInput();                      // M18: keyboard changes are instant
 
     Motion::setUserEnabled(repo.setting("motion", "on") != "off");   // M19
 

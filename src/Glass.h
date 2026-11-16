@@ -91,6 +91,10 @@ public:
     // so the shape is drawn in the glass colour, solid.
     void setFloating(bool floating);
     double radius() const;
+    // On a glass strip (the title bar, D78) a group is set apart by space only: no shape of
+    // its own, so there is never glass on glass (G6).
+    void setPlain(bool plain) { m_plain = plain; update(); }
+    bool isPlain() const { return m_plain; }
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -99,6 +103,7 @@ private:
     GlassBackdrop *m_backdrop;
     FlowLayout *m_flow;
     bool m_floating = true;
+    bool m_plain = false;
 };
 
 namespace Glass {

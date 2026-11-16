@@ -46,7 +46,18 @@ QDate step(const QDate &date, Period p, int direction)
     switch (p) {
     case Period::Day:    return date.addDays(direction);
     case Period::Week:   return date.addDays(7 * direction);
-    case Period::Month:  return date.addMonths(direction);
+    case Period::Month: {
+        // The same place in the month: the 3rd Sunday stays the 3rd Sunday (Nov 15, 2026 ->
+        // Dec 20), so the chosen day keeps its row and column (Chris, 2026-11-15). A 5th
+        // weekday the other month doesn't have becomes its last (4th) one.
+        const int nth = (date.day() - 1) / 7;                     // 0 = the first
+        const QDate first = QDate(date.year(), date.month(), 1).addMonths(direction);
+        const int shift = (date.dayOfWeek() - first.dayOfWeek() + 7) % 7;
+        QDate d = first.addDays(shift + 7 * nth);
+        if (d.month() != first.month())
+            d = d.addDays(-7);
+        return d;
+    }
     case Period::Season: return date.addMonths(3 * direction);
     case Period::Year:   return date.addYears(direction);
     case Period::All:    return date;

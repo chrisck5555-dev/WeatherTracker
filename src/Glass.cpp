@@ -349,6 +349,8 @@ double GlassGroup::radius() const { return ClayPaint::cardRadius(); }   // R6: 1
 
 void GlassGroup::paintEvent(QPaintEvent *)
 {
+    if (m_plain)
+        return;
     QPainter p(this);
     Glass::paintShape(p, this, QRectF(rect()), radius(), m_backdrop, m_floating);
 }
