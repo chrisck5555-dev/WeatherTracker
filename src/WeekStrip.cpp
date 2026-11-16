@@ -217,7 +217,7 @@ void WeekStrip::paintEvent(QPaintEvent *)
         const int count = int(hasWeather) + int(note) + int(event);
         CalendarTile::paintMarkers(p, hasWeather, note, event,
                                    in.center().x() - CalendarTile::markersWidth(count) / 2.0,
-                                   y + kMarkerLine / 2.0);
+                                   y + kMarkerLine / 2.0, s.selected);
     }
 
     if (todayTile >= 0)

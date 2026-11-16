@@ -356,7 +356,7 @@ void WeekView::paintEvent(QPaintEvent *)
                        Qt::AlignLeft | Qt::AlignVCenter, "No weather recorded");
         }
         CalendarTile::paintMarkers(p, hasWeather, m_noteDates.contains(date), m_eventDates.contains(date),
-                                   line1.left() + col.markers, line1.center().y());
+                                   line1.left() + col.markers, line1.center().y(), s.selected);
     }
 
     if (todayRow >= 0)

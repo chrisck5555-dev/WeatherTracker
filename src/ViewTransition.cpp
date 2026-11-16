@@ -247,8 +247,7 @@ void ViewTransition::play(Kind kind, const QPoint &origin)
 
 void ViewTransition::finish()
 {
-    if (m_anim.state() == QAbstractAnimation::Running)
-        FrameLog::stop("page");
+    FrameLog::stop("page");          // both when it ends and when it's cut short (M16)
     m_anim.stop();
     m_captured = false;
     m_cover->hide();

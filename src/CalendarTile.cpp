@@ -86,8 +86,21 @@ int markersWidth(int count)
     return count <= 0 ? 0 : count * kMarkerSize + (count - 1) * kMarkerGap;
 }
 
-void paintMarkers(QPainter &p, bool weather, bool note, bool event, double left, double centreY)
+void paintMarkers(QPainter &p, bool weather, bool note, bool event, double left, double centreY,
+                  bool onAccent)
 {
+    const int count = int(weather) + int(note) + int(event);
+    if (onAccent && count > 0) {
+        const auto c = ThemeManager::instance()->colors();
+        const double w = markersWidth(count) + 8, h = kMarkerSize + 6;
+        const QRectF pill(left - 4, centreY - h / 2.0, w, h);
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(c.surface);
+        p.drawRoundedRect(pill, h / 2.0, h / 2.0);
+        p.restore();
+    }
     double x = left + kMarkerSize / 2.0;
     auto one = [&](bool has, Marker m) {
         if (!has)

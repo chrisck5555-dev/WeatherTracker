@@ -413,12 +413,12 @@ void MonthGridWidget::paintTile(QPainter &p, int index, const TileLayout &layout
                        highLow(*weather, Units::fromSetting(m_repo.setting("units", "metric"))));
         }
         CalendarTile::paintMarkers(p, hasWeather, hasNote, hasEvent,
-                                   in.right() - CalendarTile::markersWidth(count), markerY);
+                                   in.right() - CalendarTile::markersWidth(count), markerY, s.selected);
         break;
     }
     case Arrangement::OneRow:
         CalendarTile::paintMarkers(p, hasWeather, hasNote, hasEvent,
-                                   in.right() - CalendarTile::markersWidth(count), markerY);
+                                   in.right() - CalendarTile::markersWidth(count), markerY, s.selected);
         break;
     case Arrangement::Stacked: {
         if (layout.markersPerRow <= 0)
@@ -437,7 +437,7 @@ void MonthGridWidget::paintTile(QPainter &p, int index, const TileLayout &layout
         for (int r = 0; r < rows; ++r) {
             const auto part = kinds.mid(r * layout.markersPerRow, layout.markersPerRow);
             CalendarTile::paintMarkers(p, part.contains(0), part.contains(1), part.contains(2),
-                                       in.left(), firstY + r * (CalendarTile::kMarkerSize + kRowGap));
+                                       in.left(), firstY + r * (CalendarTile::kMarkerSize + kRowGap), s.selected);
         }
         break;
     }

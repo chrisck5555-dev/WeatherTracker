@@ -48,6 +48,9 @@ void paintKey(QPainter &p, const Key &key, const QFont &caption, const QRectF &a
 inline constexpr int kMarkerSize = 18;
 inline constexpr int kMarkerGap = 0;
 int markersWidth(int count);
-void paintMarkers(QPainter &p, bool weather, bool note, bool event, double left, double centreY);
+// On an accent-filled tile (the selected day, ST4) the markers sit on a small pill in the
+// card colour, so each keeps its 3:1 against what is right behind it (C1).
+void paintMarkers(QPainter &p, bool weather, bool note, bool event, double left, double centreY,
+                  bool onAccent = false);
 
 } // namespace CalendarTile
