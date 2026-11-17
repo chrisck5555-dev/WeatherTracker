@@ -701,6 +701,18 @@ void MainWindow::fitTitleBar(int width)
                 for (int i = 0; i < 5; ++i)
                     if (all[i] == m.button)
                         m.button->setFixedWidth(shownWidth[i]);
+            for (GlassGroup *g : {m_addGroup, m_findGroup, m_appGroup})
+                if (QLayout *l = g->layout()) {
+                    l->invalidate();
+                    l->activate();
+                }
+            // The row keeps to the new width: if the frame on screen no longer fits beside
+            // the caption buttons, the morph ends at once.
+            if (need() > room + Design::kWindowMargin) {  // need() counts the held widths
+                m_titleMorph->stop();
+                FrameLog::stop("titlebar");
+                endTitleMorph();
+            }
         }
         return;
     }
@@ -771,6 +783,15 @@ void MainWindow::setMorphFrame(double t)
     // Reduced (Windows' animation effects off): nothing moves, so the width is at its end
     // at once and only the words fade (M11, M19).
     const double pos = Motion::level() == Motion::Level::Full ? curve.valueForProgress(t) : 1.0;
+    // D83: a frame more than 50 ms late (Windows busy resizing the window) ends the morph at
+    // once, so the buttons make one clean switch instead of stuttering.
+    if (t > 0.0 && m_morphLast.isValid() && m_morphLast.elapsed() > 50) {
+        m_titleMorph->stop();
+        FrameLog::stop("titlebar");
+        endTitleMorph();
+        return;
+    }
+    m_morphLast.start();
     FrameLog::frame("titlebar");
     for (const TitleMorph &m : m_morphs) {
         QPushButton *b = m.button;
@@ -791,6 +812,15 @@ void MainWindow::setMorphFrame(double t)
         }
     m_bars->toolbarFlow()->invalidate();
     m_bars->toolbarFlow()->activate();
+    // The window can keep narrowing while the buttons do. The row may use the 16 px gap
+    // before the caption buttons, but the moment it would reach under them, the morph ends
+    // at once (D81).
+    if (m_appGroup->geometry().right()
+        > m_bars->toolbarFlow()->contentsRect().right() + Design::kWindowMargin) {
+        m_titleMorph->stop();
+        FrameLog::stop("titlebar");
+        endTitleMorph();
+    }
 }
 
 // The widths the buttons have when nothing is morphing.

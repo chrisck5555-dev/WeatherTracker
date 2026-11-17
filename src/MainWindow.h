@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QMainWindow>
+#include <QElapsedTimer>
 #include <QSize>
 #include <array>
 
@@ -121,6 +122,7 @@ private:
     struct TitleMorph { QPushButton *button; int from; int to; QString fromText; };
     QList<TitleMorph> m_morphs;
     QVariantAnimation *m_titleMorph = nullptr;
+    QElapsedTimer m_morphLast;   // time since the morph's last frame (D83)
     void setMorphFrame(double t);
     void releaseMorphWidths();
     void endTitleMorph();
